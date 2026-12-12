@@ -22,3 +22,9 @@ export interface Task {
   isFocus: boolean;
   dayKey: 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
 }
+
+export interface StreakState {
+  currentStreak: number;
+  longestStreak: number;
+  lastActiveDate: string | null;
+}

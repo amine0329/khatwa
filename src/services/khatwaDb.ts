@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import type { Goal, GoalLevel, Task } from '../types/khatwa';
+import type { Goal, GoalLevel, StreakState, Task } from '../types/khatwa';
 
 function requireSupabase(): SupabaseClient {
   if (!supabase) {
@@ -329,4 +329,195 @@ export async function deleteTaskById(userId: string, taskId: string): Promise<vo
     .eq('id', taskId);
 
   if (error) throw error;
+}
+
+const GUEST_STREAK_STORAGE_KEY = 'khatwa_guest_streak_v1';
+
+interface ProfileStreakRow {
+  current_streak: number | null;
+  longest_streak: number | null;
+  last_active_date: string | null;
+}
+
+export function getLocalDateString(date: Date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+export function getYesterdayLocalDateString(date: Date = new Date()): string {
+  const yesterday = new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate() - 1
+  );
+  return getLocalDateString(yesterday);
+}
+
+export function normalizeActiveStreak(
+  streak: StreakState,
+  now: Date = new Date()
+): StreakState {
+  const today = getLocalDateString(now);
+  const yesterday = getYesterdayLocalDateString(now);
+  const isStillActive =
+    streak.lastActiveDate === today || streak.lastActiveDate === yesterday;
+
+  return {
+    currentStreak: isStillActive ? Math.max(0, streak.currentStreak) : 0,
+    longestStreak: Math.max(0, streak.longestStreak, isStillActive ? streak.currentStreak : 0),
+    lastActiveDate: streak.lastActiveDate,
+  };
+}
+
+export function computeNextStreak(
+  prev: StreakState,
+  now: Date = new Date()
+): StreakState {
+  const today = getLocalDateString(now);
+  const yesterday = getYesterdayLocalDateString(now);
+
+  let nextCurrent = 1;
+  if (prev.lastActiveDate === today) {
+    nextCurrent = Math.max(1, prev.currentStreak);
+  } else if (prev.lastActiveDate === yesterday) {
+    nextCurrent = Math.max(0, prev.currentStreak) + 1;
+  }
+
+  const nextLongest = Math.max(0, prev.longestStreak, nextCurrent);
+
+  return {
+    currentStreak: nextCurrent,
+    longestStreak: nextLongest,
+    lastActiveDate: today,
+  };
+}
+
+export function loadGuestStreak(now: Date = new Date()): StreakState {
+  if (typeof window === 'undefined') {
+    return { currentStreak: 0, longestStreak: 0, lastActiveDate: null };
+  }
+
+  try {
+    const raw = window.localStorage.getItem(GUEST_STREAK_STORAGE_KEY);
+    if (!raw) {
+      return { currentStreak: 0, longestStreak: 0, lastActiveDate: null };
+    }
+    const parsed = JSON.parse(raw) as Partial<StreakState>;
+    return normalizeActiveStreak(
+      {
+        currentStreak: Number(parsed.currentStreak ?? 0),
+        longestStreak: Number(parsed.longestStreak ?? 0),
+        lastActiveDate:
+          typeof parsed.lastActiveDate === 'string' ? parsed.lastActiveDate : null,
+      },
+      now
+    );
+  } catch {
+    return { currentStreak: 0, longestStreak: 0, lastActiveDate: null };
+  }
+}
+
+export function saveGuestStreak(streak: StreakState): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GUEST_STREAK_STORAGE_KEY, JSON.stringify(streak));
+  } catch {
+    // Ignore storage quota errors in restricted environments
+  }
+}
+
+export async function fetchUserStreak(
+  userId: string,
+  now: Date = new Date()
+): Promise<StreakState> {
+  if (!supabase) {
+    return loadGuestStreak(now);
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('current_streak, longest_streak, last_active_date')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (error || !data) {
+      return { currentStreak: 0, longestStreak: 0, lastActiveDate: null };
+    }
+
+    const row = data as ProfileStreakRow;
+    return normalizeActiveStreak(
+      {
+        currentStreak: Number(row.current_streak ?? 0),
+        longestStreak: Number(row.longest_streak ?? 0),
+        lastActiveDate: row.last_active_date ?? null,
+      },
+      now
+    );
+  } catch {
+    return { currentStreak: 0, longestStreak: 0, lastActiveDate: null };
+  }
+}
+
+export async function recordDailyStreak(
+  userId: string | null | undefined,
+  fallbackCurrent?: StreakState
+): Promise<StreakState> {
+  const now = new Date();
+
+  if (!userId || !supabase) {
+    const base = fallbackCurrent ?? loadGuestStreak(now);
+    const next = computeNextStreak(base, now);
+    saveGuestStreak(next);
+    return next;
+  }
+
+  let base: StreakState = fallbackCurrent ?? {
+    currentStreak: 0,
+    longestStreak: 0,
+    lastActiveDate: null,
+  };
+
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('current_streak, longest_streak, last_active_date')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (!error && data) {
+      const row = data as ProfileStreakRow;
+      base = {
+        currentStreak: Number(row.current_streak ?? 0),
+        longestStreak: Number(row.longest_streak ?? 0),
+        lastActiveDate: row.last_active_date ?? null,
+      };
+    }
+  } catch {
+    // Fall back to provided state if profile fetch fails
+  }
+
+  const next = computeNextStreak(base, now);
+
+  try {
+    const { error: upsertError } = await supabase.from('profiles').upsert(
+      {
+        id: userId,
+        current_streak: next.currentStreak,
+        longest_streak: next.longestStreak,
+        last_active_date: next.lastActiveDate,
+      },
+      { onConflict: 'id' }
+    );
+
+    if (upsertError) {
+      console.warn('Could not persist streak to profiles:', upsertError.message);
+    }
+  } catch (err) {
+    console.warn('Failed to persist streak to Supabase profiles:', err);
+  }
+
+  return next;
 }
