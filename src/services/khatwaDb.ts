@@ -177,6 +177,38 @@ export async function insertGoal(userId: string, goal: Goal): Promise<void> {
   if (error) throw error;
 }
 
+export async function replaceRoadmapGoals(
+  userId: string,
+  newGoals: Goal[],
+  oldGoalIds: string[],
+  fallbackWeeklyGoalId: string
+): Promise<void> {
+  if (newGoals.length > 0) {
+    const { error: insertError } = await supabase
+      .from('goals')
+      .insert(newGoals.map((goal) => mapGoalToRow(userId, goal)));
+
+    if (insertError) throw insertError;
+  }
+
+  const { error: relinkError } = await supabase
+    .from('tasks')
+    .update({ goal_id: fallbackWeeklyGoalId })
+    .eq('user_id', userId);
+
+  if (relinkError) throw relinkError;
+
+  if (oldGoalIds.length > 0) {
+    const { error: deleteError } = await supabase
+      .from('goals')
+      .delete()
+      .eq('user_id', userId)
+      .in('id', oldGoalIds);
+
+    if (deleteError) throw deleteError;
+  }
+}
+
 export async function updateGoalStatus(
   userId: string,
   goalId: string,
@@ -251,6 +283,22 @@ export async function updateTaskDayKey(
     .update({ day_key: dayKey })
     .eq('user_id', userId)
     .eq('id', taskId);
+
+  if (error) throw error;
+}
+
+export async function updateTasksDayKey(
+  userId: string,
+  taskIds: string[],
+  dayKey: Task['dayKey']
+): Promise<void> {
+  if (taskIds.length === 0) return;
+
+  const { error } = await supabase
+    .from('tasks')
+    .update({ day_key: dayKey })
+    .eq('user_id', userId)
+    .in('id', taskIds);
 
   if (error) throw error;
 }

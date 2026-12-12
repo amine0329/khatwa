@@ -22,10 +22,13 @@ import {
   fetchOrSeedUserData,
   insertGoal,
   insertTask,
+  replaceRoadmapGoals,
   updateGoalStatus,
   updateTaskDayKey,
   updateTasksCompleted,
+  updateTasksDayKey,
 } from './services/khatwaDb';
+import type { RoadmapHorizonDraft } from './services/khatwaAiService';
 import type { Goal, GoalLevel, TabId, Task } from './types/khatwa';
 
 export function App() {
@@ -219,9 +222,7 @@ export function App() {
     );
 
     if (userId && !isGuest) {
-      Promise.all(
-        taskIds.map((id) => updateTaskDayKey(userId, id, 'wed'))
-      ).catch((err) => {
+      updateTasksDayKey(userId, taskIds, 'wed').catch((err) => {
         console.error('Failed to rollover remaining tasks:', err);
         showToast('Failed to sync task rollover.');
       });
@@ -361,6 +362,53 @@ export function App() {
     }
   };
 
+  const handleAcceptRoadmap = (horizons: RoadmapHorizonDraft[]) => {
+    const orderedLevels: GoalLevel[] = ['vision', 'annual', 'monthly', 'weekly'];
+    const byLevel = new Map(horizons.map((h) => [h.level, h]));
+    const newGoals: Goal[] = [];
+    let parentId: string | null = null;
+
+    for (const level of orderedLevels) {
+      const draftItem = byLevel.get(level);
+      if (!draftItem) continue;
+      const id = crypto.randomUUID();
+      newGoals.push({
+        id,
+        title: draftItem.title,
+        shortLabel: draftItem.shortLabel,
+        level,
+        parentId,
+        progress: 0,
+        timeframe: draftItem.timeframe,
+        status: 'active',
+      });
+      parentId = id;
+    }
+
+    if (newGoals.length === 0) return;
+
+    const weeklyGoal =
+      newGoals.find((g) => g.level === 'weekly') ?? newGoals[newGoals.length - 1];
+    const oldGoalIds = goals.map((g) => g.id);
+
+    setGoals(newGoals);
+    setTasks((prev) =>
+      prev.map((task) => ({ ...task, goalId: weeklyGoal.id }))
+    );
+    setUnlockedGoalIds(new Set());
+    setActiveTab('roadmap');
+    showToast('AI 4-Horizon Roadmap accepted and synced to your Roadmap!');
+
+    if (userId && !isGuest) {
+      replaceRoadmapGoals(userId, newGoals, oldGoalIds, weeklyGoal.id).catch(
+        (err) => {
+          console.error('Failed to save accepted roadmap:', err);
+          showToast('Failed to save AI roadmap to Supabase.');
+        }
+      );
+    }
+  };
+
   const handleAutoSplit = () => {
     const activeWeek = calculatedGoals.find(
       (g) => g.level === 'weekly' && g.status === 'active'
@@ -459,7 +507,15 @@ export function App() {
               onAutoSplit={handleAutoSplit}
             />
           )}
-          {activeTab === 'ai' && <AIPage onNotify={showToast} />}
+          {activeTab === 'ai' && (
+            <AIPage
+              goals={calculatedGoals}
+              tasks={tasks}
+              onAcceptRoadmap={handleAcceptRoadmap}
+              onApplyWeeklyAdjustments={handleRolloverRemaining}
+              onNotify={showToast}
+            />
+          )}
           {activeTab === 'account' && (
             <AccountPage
               userName={displayName}
