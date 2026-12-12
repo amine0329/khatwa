@@ -1,15 +1,507 @@
+﻿import { useEffect, useMemo, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import { Sidebar } from './components/layout/Sidebar';
+import { QuickAddModal } from './components/ui/QuickAddModal';
+import { TodayPage } from './pages/Today/TodayPage';
+import { RoadmapPage } from './pages/Roadmap/RoadmapPage';
+import { PlanPage } from './pages/Plan/PlanPage';
+import { AIPage } from './pages/AI/AIPage';
+import { AccountPage } from './pages/Account/AccountPage';
+import { AuthPage } from './pages/Auth/AuthPage';
+import { recalculateGoalsProgress } from './features/planning/progressCascade';
+import {
+  applyJustInTimeLock,
+  isGoalPeriodInFuture,
+  unlockGoalEarly,
+} from './features/planning/justInTimeEngine';
+import { INITIAL_GOALS, INITIAL_TASKS } from './utils/mockData';
+import { supabase } from './services/supabase';
+import {
+  deleteGoalsAndTasks,
+  deleteTaskById,
+  fetchOrSeedUserData,
+  insertGoal,
+  insertTask,
+  updateGoalStatus,
+  updateTaskDayKey,
+  updateTasksCompleted,
+} from './services/khatwaDb';
+import type { Goal, GoalLevel, TabId, Task } from './types/khatwa';
+
 export function App() {
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 text-white p-6">
-      <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-slate-900 p-8 text-center shadow-xl">
-        <span className="inline-block rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-400">
-          Phase 1 Ready
-        </span>
-        <h1 className="mt-4 text-3xl font-bold tracking-tight">Khatwa</h1>
-        <p className="mt-2 text-sm text-slate-400">
-          React + TypeScript + Tailwind CSS خدامين بنجاح.
-        </p>
+  const [session, setSession] = useState<Session | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [isGuest, setIsGuest] = useState(false);
+  const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
+
+  const [activeTab, setActiveTab] = useState<TabId>('today');
+  const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
+  const [goals, setGoals] = useState<Goal[]>(INITIAL_GOALS);
+  const [justInTimeLockEnabled, setJustInTimeLockEnabled] = useState(true);
+  const [smartRolloverEnabled, setSmartRolloverEnabled] = useState(true);
+  const [unlockedGoalIds, setUnlockedGoalIds] = useState<Set<string>>(() => new Set());
+  const [toast, setToast] = useState<string | null>(null);
+
+  const calculatedGoals = useMemo(() => {
+    const lockedAdjustedGoals = applyJustInTimeLock(
+      goals,
+      justInTimeLockEnabled,
+      unlockedGoalIds
+    );
+    return recalculateGoalsProgress(lockedAdjustedGoals, tasks);
+  }, [goals, tasks, justInTimeLockEnabled, unlockedGoalIds]);
+
+  const showToast = (message: string) => {
+    setToast(message);
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  useEffect(() => {
+    let active = true;
+
+    supabase.auth
+      .getSession()
+      .then(({ data }) => {
+        if (!active) return;
+        setSession(data.session);
+        setAuthLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setAuthLoading(false);
+      });
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      setSession(nextSession);
+      if (nextSession) {
+        setIsGuest(false);
+      }
+      setAuthLoading(false);
+    });
+
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  const userId = session?.user?.id ?? null;
+  const isSyncing = Boolean(userId && !isGuest && syncedUserId !== userId);
+
+  useEffect(() => {
+    if (isGuest || !userId) {
+      return;
+    }
+
+    let cancelled = false;
+
+    fetchOrSeedUserData(userId)
+      .then(({ goals: loadedGoals, tasks: loadedTasks, seeded }) => {
+        if (cancelled) return;
+        setGoals(loadedGoals);
+        setTasks(loadedTasks);
+        if (seeded) {
+          showToast('Starter 4-horizon roadmap created for your account.');
+        }
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        console.error('Supabase sync error:', err);
+        showToast(
+          err instanceof Error
+            ? `Sync error: ${err.message}`
+            : 'Could not sync data from Supabase.'
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setSyncedUserId(userId);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, isGuest]);
+
+  const handlePreviewAsGuest = () => {
+    setIsGuest(true);
+    setGoals(INITIAL_GOALS);
+    setTasks(INITIAL_TASKS);
+    setUnlockedGoalIds(new Set());
+    setActiveTab('today');
+  };
+
+  const handleSignOut = async () => {
+    if (session) {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        showToast(`Sign out failed: ${error.message}`);
+        return;
+      }
+    }
+    setSession(null);
+    setIsGuest(false);
+    setSyncedUserId(null);
+    setUnlockedGoalIds(new Set());
+    setGoals([]);
+    setTasks([]);
+    setActiveTab('today');
+  };
+
+  const handleToggleTask = (taskId: string) => {
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const nextCompleted = !target.completed;
+
+    setTasks((prev) =>
+      prev.map((task) =>
+        task.id === taskId ? { ...task, completed: nextCompleted } : task
+      )
+    );
+
+    if (userId && !isGuest) {
+      updateTasksCompleted(userId, [taskId], nextCompleted).catch((err) => {
+        console.error('Failed to update task:', err);
+        showToast('Failed to sync task update.');
+      });
+    }
+  };
+
+  const handleCompleteDay = (taskIds: string[]) => {
+    if (taskIds.length === 0) return;
+    const idSet = new Set(taskIds);
+
+    setTasks((prev) =>
+      prev.map((task) =>
+        idSet.has(task.id) ? { ...task, completed: true } : task
+      )
+    );
+
+    if (userId && !isGuest) {
+      updateTasksCompleted(userId, taskIds, true).catch((err) => {
+        console.error('Failed to complete day tasks:', err);
+        showToast('Failed to sync completed tasks.');
+      });
+    }
+  };
+
+  const handleRolloverTask = (taskId: string) => {
+    setTasks((prev) =>
+      prev.map((task) =>
+        task.id === taskId ? { ...task, dayKey: 'wed' } : task
+      )
+    );
+    showToast('Task moved to tomorrow (Wed, Dec 9).');
+
+    if (userId && !isGuest) {
+      updateTaskDayKey(userId, taskId, 'wed').catch((err) => {
+        console.error('Failed to rollover task:', err);
+        showToast('Failed to sync task rollover.');
+      });
+    }
+  };
+
+  const handleRolloverRemaining = (taskIds: string[]) => {
+    if (taskIds.length === 0) return;
+    const idSet = new Set(taskIds);
+
+    setTasks((prev) =>
+      prev.map((task) =>
+        idSet.has(task.id) ? { ...task, dayKey: 'wed' } : task
+      )
+    );
+    showToast(
+      `Moved ${taskIds.length} remaining ${taskIds.length === 1 ? 'task' : 'tasks'} to tomorrow (Wed, Dec 9).`
+    );
+
+    if (userId && !isGuest) {
+      Promise.all(
+        taskIds.map((id) => updateTaskDayKey(userId, id, 'wed'))
+      ).catch((err) => {
+        console.error('Failed to rollover remaining tasks:', err);
+        showToast('Failed to sync task rollover.');
+      });
+    }
+  };
+
+  const handleDeleteTask = (taskId: string) => {
+    setTasks((prev) => prev.filter((task) => task.id !== taskId));
+    showToast('Task deleted.');
+
+    if (userId && !isGuest) {
+      deleteTaskById(userId, taskId).catch((err) => {
+        console.error('Failed to delete task:', err);
+        showToast('Failed to sync task deletion.');
+      });
+    }
+  };
+
+  const handleAddTask = (
+    title: string,
+    goalId: string,
+    isFocus: boolean,
+    dayKey: Task['dayKey']
+  ) => {
+    const linkedGoal = goals.find((g) => g.id === goalId);
+    const newTask: Task = {
+      id: crypto.randomUUID(),
+      title,
+      goalId,
+      tag: `${linkedGoal?.shortLabel ?? 'W2'} - Focus`,
+      completed: false,
+      isFocus,
+      dayKey,
+    };
+    setTasks((prev) => [newTask, ...prev]);
+    showToast('New task added to your thread.');
+
+    if (userId && !isGuest) {
+      insertTask(userId, newTask).catch((err) => {
+        console.error('Failed to add task:', err);
+        showToast('Failed to save new task to Supabase.');
+      });
+    }
+  };
+
+  const handleAddGoal = (input: {
+    title: string;
+    shortLabel: string;
+    level: GoalLevel;
+    parentId: string;
+    timeframe: string;
+  }) => {
+    const shouldLock =
+      justInTimeLockEnabled &&
+      isGoalPeriodInFuture({
+        level: input.level,
+        title: input.title,
+        shortLabel: input.shortLabel,
+        timeframe: input.timeframe,
+      });
+
+    const newGoal: Goal = {
+      id: crypto.randomUUID(),
+      title: input.title,
+      shortLabel: input.shortLabel,
+      level: input.level,
+      parentId: input.parentId,
+      progress: 0,
+      timeframe: input.timeframe,
+      status: shouldLock ? 'locked' : 'active',
+    };
+    setGoals((prev) => [...prev, newGoal]);
+    showToast(
+      shouldLock
+        ? 'Future goal added and locked until its period starts.'
+        : 'New goal added to your roadmap.'
+    );
+
+    if (userId && !isGuest) {
+      insertGoal(userId, newGoal).catch((err) => {
+        console.error('Failed to add goal:', err);
+        showToast('Failed to save new goal to Supabase.');
+      });
+    }
+  };
+
+  const handleUnlockGoal = (goalId: string) => {
+    const { goals: nextGoals, unlockedGoal } = unlockGoalEarly(goals, goalId);
+    if (!unlockedGoal) return;
+
+    setGoals(nextGoals);
+    setUnlockedGoalIds((prev) => {
+      const next = new Set(prev);
+      next.add(goalId);
+      return next;
+    });
+    showToast(`${unlockedGoal.title} unlocked early!`);
+
+    if (userId && !isGuest) {
+      updateGoalStatus(
+        userId,
+        goalId,
+        'active',
+        unlockedGoal.timeframe
+      ).catch((err) => {
+        console.error('Failed to unlock goal in Supabase:', err);
+        showToast('Failed to sync unlocked goal status.');
+      });
+    }
+  };
+
+  const handleDeleteGoal = (goalId: string) => {
+    const target = goals.find((g) => g.id === goalId);
+    if (!target || target.parentId === null) return;
+
+    const toDelete = new Set<string>([goalId]);
+    let added = true;
+    while (added) {
+      added = false;
+      for (const goal of goals) {
+        if (goal.parentId && toDelete.has(goal.parentId) && !toDelete.has(goal.id)) {
+          toDelete.add(goal.id);
+          added = true;
+        }
+      }
+    }
+
+    setGoals((prev) => prev.filter((goal) => !toDelete.has(goal.id)));
+    setTasks((prev) => prev.filter((task) => !toDelete.has(task.goalId)));
+    showToast('Goal deleted from roadmap.');
+
+    if (userId && !isGuest) {
+      deleteGoalsAndTasks(userId, Array.from(toDelete)).catch((err) => {
+        console.error('Failed to delete goal:', err);
+        showToast('Failed to delete goal from Supabase.');
+      });
+    }
+  };
+
+  const handleAutoSplit = () => {
+    const activeWeek = calculatedGoals.find(
+      (g) => g.level === 'weekly' && g.status === 'active'
+    );
+    const suggested: Task = {
+      id: crypto.randomUUID(),
+      title: 'Test interactive prototype with 2 users',
+      goalId: activeWeek?.id ?? 'w-2',
+      tag: `${activeWeek?.shortLabel ?? 'W2'} - AI Split`,
+      completed: false,
+      isFocus: true,
+      dayKey: 'thu',
+    };
+    setTasks((prev) => [...prev, suggested]);
+    showToast('AI Auto-Split added a step to Thu (Dec 10).');
+
+    if (userId && !isGuest) {
+      insertTask(userId, suggested).catch((err) => {
+        console.error('Failed to save auto-split task:', err);
+        showToast('Failed to save AI step to Supabase.');
+      });
+    }
+  };
+
+  if (authLoading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50/70 text-slate-600">
+        <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-4 text-sm font-medium shadow-2xs">
+          Loading Khatwa...
+        </div>
       </div>
+    );
+  }
+
+  if (!session && !isGuest) {
+    return <AuthPage onPreviewAsGuest={handlePreviewAsGuest} />;
+  }
+
+  const metadataName = session?.user?.user_metadata?.full_name as string | undefined;
+  const emailName = session?.user?.email?.split('@')[0];
+  const displayName = isGuest
+    ? 'Guest Preview'
+    : metadataName?.trim() || emailName || 'Amine';
+  const displaySubtitle = isGuest
+    ? 'Local Preview'
+    : isSyncing
+      ? 'Syncing...'
+      : 'Synced Account';
+
+  return (
+    <div className="flex min-h-screen bg-slate-50/70 text-slate-900">
+      <Sidebar
+        activeTab={activeTab}
+        userName={displayName}
+        userSubtitle={displaySubtitle}
+        onSelectTab={setActiveTab}
+        onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+        onSignOut={handleSignOut}
+      />
+
+      <main className="flex-1 p-5 pb-24 md:p-8">
+        <div className="mx-auto max-w-3xl">
+          {toast && (
+            <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 shadow-2xs">
+              {toast}
+            </div>
+          )}
+
+          {activeTab === 'today' && (
+            <TodayPage
+              tasks={tasks}
+              goals={calculatedGoals}
+              smartRolloverEnabled={smartRolloverEnabled}
+              onToggleTask={handleToggleTask}
+              onCompleteDay={handleCompleteDay}
+              onRolloverTask={handleRolloverTask}
+              onRolloverRemaining={handleRolloverRemaining}
+              onDeleteTask={handleDeleteTask}
+              onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+              onNavigateToRoadmap={() => setActiveTab('roadmap')}
+            />
+          )}
+          {activeTab === 'roadmap' && (
+            <RoadmapPage
+              goals={calculatedGoals}
+              onAddGoal={handleAddGoal}
+              onDeleteGoal={handleDeleteGoal}
+              onUnlockGoal={handleUnlockGoal}
+            />
+          )}
+          {activeTab === 'plan' && (
+            <PlanPage
+              goals={calculatedGoals}
+              tasks={tasks}
+              onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+              onAutoSplit={handleAutoSplit}
+            />
+          )}
+          {activeTab === 'ai' && <AIPage onNotify={showToast} />}
+          {activeTab === 'account' && (
+            <AccountPage
+              userName={displayName}
+              userEmail={session?.user?.email}
+              goals={calculatedGoals}
+              tasks={tasks}
+              justInTimeLockEnabled={justInTimeLockEnabled}
+              smartRolloverEnabled={smartRolloverEnabled}
+              onToggleJustInTimeLock={() => {
+                setJustInTimeLockEnabled((prev) => {
+                  const next = !prev;
+                  showToast(
+                    next
+                      ? 'Just-in-Time Lock enabled for future periods.'
+                      : 'Just-in-Time Lock disabled — all periods visible.'
+                  );
+                  return next;
+                });
+              }}
+              onToggleSmartRollover={() => {
+                setSmartRolloverEnabled((prev) => {
+                  const next = !prev;
+                  showToast(
+                    next
+                      ? 'Smart Rollover enabled.'
+                      : 'Smart Rollover disabled.'
+                  );
+                  return next;
+                });
+              }}
+              onSignOut={handleSignOut}
+            />
+          )}
+        </div>
+      </main>
+
+      <QuickAddModal
+        isOpen={isQuickAddOpen}
+        goals={calculatedGoals.filter((g) => g.status === 'active')}
+        onClose={() => setIsQuickAddOpen(false)}
+        onAddTask={handleAddTask}
+      />
     </div>
   );
 }

@@ -1,0 +1,366 @@
+﻿import { useMemo, useState } from 'react';
+import { ChevronDown, Lock, Info, Plus, Trash2, X } from 'lucide-react';
+import type { Goal, GoalLevel } from '../../types/khatwa';
+
+interface NewGoalInput {
+  title: string;
+  shortLabel: string;
+  level: GoalLevel;
+  parentId: string;
+  timeframe: string;
+}
+
+interface RoadmapPageProps {
+  goals: Goal[];
+  onAddGoal: (input: NewGoalInput) => void;
+  onDeleteGoal: (goalId: string) => void;
+  onUnlockGoal: (goalId: string) => void;
+}
+
+const INDENT_BY_LEVEL: Record<Goal['level'], string> = {
+  vision: 'ml-0',
+  annual: 'ml-4 sm:ml-6',
+  monthly: 'ml-8 sm:ml-12',
+  weekly: 'ml-12 sm:ml-16',
+};
+
+const LEVEL_RANK: Record<GoalLevel, number> = {
+  vision: 0,
+  annual: 1,
+  monthly: 2,
+  weekly: 3,
+};
+
+const PARENT_LEVEL_BY_LEVEL: Record<Exclude<GoalLevel, 'vision'>, GoalLevel> = {
+  annual: 'vision',
+  monthly: 'annual',
+  weekly: 'monthly',
+};
+
+const DEFAULT_TIMEFRAME_BY_LEVEL: Record<Exclude<GoalLevel, 'vision'>, string> = {
+  annual: '2027',
+  monthly: 'Monthly Objective',
+  weekly: 'Weekly Objective',
+};
+
+function orderGoalsTree(goals: Goal[]): Goal[] {
+  const goalIds = new Set(goals.map((g) => g.id));
+  const childrenMap = new Map<string | null, Goal[]>();
+
+  for (const goal of goals) {
+    const parentKey = goal.parentId && goalIds.has(goal.parentId) ? goal.parentId : null;
+    const list = childrenMap.get(parentKey) ?? [];
+    list.push(goal);
+    childrenMap.set(parentKey, list);
+  }
+
+  const ordered: Goal[] = [];
+  const visited = new Set<string>();
+
+  const visit = (goal: Goal) => {
+    if (visited.has(goal.id)) return;
+    visited.add(goal.id);
+    ordered.push(goal);
+    const children = childrenMap.get(goal.id) ?? [];
+    for (const child of children) {
+      visit(child);
+    }
+  };
+
+  for (const root of childrenMap.get(null) ?? []) {
+    visit(root);
+  }
+
+  for (const goal of goals) {
+    visit(goal);
+  }
+
+  return ordered;
+}
+
+export function RoadmapPage({
+  goals,
+  onAddGoal,
+  onDeleteGoal,
+  onUnlockGoal,
+}: RoadmapPageProps) {
+  const [lockedNoticeGoal, setLockedNoticeGoal] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [title, setTitle] = useState('');
+  const [shortLabel, setShortLabel] = useState('');
+  const [level, setLevel] = useState<Exclude<GoalLevel, 'vision'>>('weekly');
+  const [parentId, setParentId] = useState('');
+  const [timeframe, setTimeframe] = useState('');
+
+  const parentOptions = useMemo(() => {
+    const preferredParentLevel = PARENT_LEVEL_BY_LEVEL[level];
+    const preferred = goals.filter((g) => g.level === preferredParentLevel);
+    if (preferred.length > 0) return preferred;
+    return goals.filter((g) => LEVEL_RANK[g.level] < LEVEL_RANK[level]);
+  }, [goals, level]);
+
+  const effectiveParentId = parentOptions.some((g) => g.id === parentId)
+    ? parentId
+    : (parentOptions[0]?.id ?? '');
+
+  const orderedGoals = useMemo(() => orderGoalsTree(goals), [goals]);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle || !effectiveParentId) return;
+
+    onAddGoal({
+      title: trimmedTitle,
+      shortLabel: shortLabel.trim() || trimmedTitle.slice(0, 16),
+      level,
+      parentId: effectiveParentId,
+      timeframe: timeframe.trim() || DEFAULT_TIMEFRAME_BY_LEVEL[level],
+    });
+
+    setTitle('');
+    setShortLabel('');
+    setTimeframe('');
+    setIsFormOpen(false);
+  };
+
+  return (
+    <div className="space-y-7">
+      <header className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Roadmap</h1>
+          <p className="mt-1 text-sm text-slate-500">See how your goals fit together.</p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsFormOpen((prev) => !prev)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          <span>New Goal</span>
+        </button>
+      </header>
+
+      {isFormOpen && (
+        <form
+          onSubmit={handleSubmit}
+          className="space-y-4 rounded-2xl border border-indigo-200 bg-white p-5 shadow-2xs"
+        >
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-slate-900">Create New Goal</h2>
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              aria-label="Close new goal form"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-semibold text-slate-700">Goal title</label>
+              <input
+                type="text"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Launch private beta"
+                required
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Horizon level</label>
+              <select
+                value={level}
+                onChange={(e) => setLevel(e.target.value as Exclude<GoalLevel, 'vision'>)}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-600"
+              >
+                <option value="weekly">Weekly Goal</option>
+                <option value="monthly">Monthly Goal</option>
+                <option value="annual">Annual Goal</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Parent goal</label>
+              <select
+                value={effectiveParentId}
+                onChange={(e) => setParentId(e.target.value)}
+                className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-600"
+              >
+                {parentOptions.map((parent) => (
+                  <option key={parent.id} value={parent.id}>
+                    {parent.title} ({parent.shortLabel})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Short label</label>
+              <input
+                type="text"
+                value={shortLabel}
+                onChange={(e) => setShortLabel(e.target.value)}
+                placeholder="e.g., Week 5"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Timeframe</label>
+              <input
+                type="text"
+                value={timeframe}
+                onChange={(e) => setTimeframe(e.target.value)}
+                placeholder="e.g., Week 5 Objective"
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => setIsFormOpen(false)}
+              className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={!title.trim() || !effectiveParentId}
+              className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              Add Goal
+            </button>
+          </div>
+        </form>
+      )}
+
+      {lockedNoticeGoal && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-900">
+          <div className="flex items-center gap-2.5">
+            <Info className="h-4 w-4 shrink-0 text-indigo-600" />
+            <span>
+              <strong>Focus on Today First:</strong> {lockedNoticeGoal.title} unlocks automatically when its period starts.
+            </span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                onUnlockGoal(lockedNoticeGoal.id);
+                setLockedNoticeGoal(null);
+              }}
+              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
+            >
+              Unlock Early Anyway
+            </button>
+            <button
+              type="button"
+              onClick={() => setLockedNoticeGoal(null)}
+              className="font-semibold text-indigo-600 hover:underline cursor-pointer"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-bold text-slate-900">Goal hierarchy</h2>
+        <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
+          4 horizons
+        </span>
+      </div>
+
+      <div className="relative space-y-3 border-l-2 border-slate-200/80 pl-4">
+        {orderedGoals.map((goal) => {
+          const isLocked = goal.status === 'locked';
+          const isCurrentFocus = goal.level === 'monthly' || goal.level === 'weekly';
+          const isDeletable = goal.parentId !== null;
+
+          return (
+            <div key={goal.id} className={INDENT_BY_LEVEL[goal.level]}>
+              {isLocked ? (
+                <div className="flex w-full items-center justify-between gap-3 rounded-2xl border border-slate-200/70 bg-slate-100/70 p-4 text-slate-500 transition hover:bg-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setLockedNoticeGoal({ id: goal.id, title: goal.title })}
+                    className="flex flex-1 items-center gap-3.5 text-left cursor-pointer"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-200/80 text-slate-500">
+                      <Lock className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-slate-700">{goal.title}</p>
+                      <p className="text-xs text-slate-500">{goal.timeframe}</p>
+                    </div>
+                  </button>
+                  {isDeletable && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteGoal(goal.id)}
+                      title="Delete goal"
+                      aria-label={`Delete ${goal.title}`}
+                      className="inline-flex shrink-0 items-center justify-center rounded-lg border border-slate-200/80 bg-white/70 p-1.5 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <h3 className="text-sm font-bold text-slate-900">{goal.title}</h3>
+                      {isCurrentFocus && (
+                        <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-600">
+                          • Active
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {isDeletable && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteGoal(goal.id)}
+                          title="Delete goal"
+                          aria-label={`Delete ${goal.title}`}
+                          className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
+                        <ChevronDown className="h-4 w-4" />
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3.5 flex items-center gap-3">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-slate-100">
+                      <div
+                        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${goal.progress}%` }}
+                      />
+                    </div>
+                    <span className="text-xs font-bold text-emerald-600">{goal.progress}%</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
