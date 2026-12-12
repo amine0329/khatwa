@@ -33,7 +33,7 @@ import type { Goal, GoalLevel, TabId, Task } from './types/khatwa';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(() => Boolean(supabase));
   const [isGuest, setIsGuest] = useState(false);
   const [syncedUserId, setSyncedUserId] = useState<string | null>(null);
 
@@ -61,6 +61,10 @@ export function App() {
   };
 
   useEffect(() => {
+    if (!supabase) {
+      return;
+    }
+
     let active = true;
 
     supabase.auth
@@ -139,7 +143,7 @@ export function App() {
   };
 
   const handleSignOut = async () => {
-    if (session) {
+    if (session && supabase) {
       const { error } = await supabase.auth.signOut();
       if (error) {
         showToast(`Sign out failed: ${error.message}`);

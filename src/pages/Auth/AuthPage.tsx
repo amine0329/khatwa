@@ -28,6 +28,14 @@ export function AuthPage({ onPreviewAsGuest }: AuthPageProps) {
     e.preventDefault();
     setErrorMessage(null);
     setInfoMessage(null);
+
+    if (!supabase) {
+      setErrorMessage(
+        'Cloud authentication is not configured for this deployment. Use "Preview as Guest" below to test Khatwa locally.'
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {

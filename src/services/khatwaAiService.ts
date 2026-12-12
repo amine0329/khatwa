@@ -211,6 +211,10 @@ async function invokeEdgeFunction<T>(
   action: 'chat' | 'generate_roadmap' | 'weekly_review',
   payload: Record<string, unknown>
 ): Promise<T | null> {
+  if (!supabase) {
+    return null;
+  }
+
   try {
     const { data, error } = await supabase.functions.invoke<T>('khatwa-ai', {
       body: { action, payload },

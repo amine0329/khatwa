@@ -1,5 +1,13 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import type { Goal, GoalLevel, Task } from '../types/khatwa';
+
+function requireSupabase(): SupabaseClient {
+  if (!supabase) {
+    throw new Error('Supabase is not configured.');
+  }
+  return supabase;
+}
 
 interface GoalRow {
   id: string;
@@ -131,13 +139,14 @@ function createStarterFourHorizonThread(): Goal[] {
 export async function fetchOrSeedUserData(
   userId: string
 ): Promise<{ goals: Goal[]; tasks: Task[]; seeded: boolean }> {
+  const client = requireSupabase();
   const [goalsRes, tasksRes] = await Promise.all([
-    supabase
+    client
       .from('goals')
       .select('*')
       .eq('user_id', userId)
       .order('created_at', { ascending: true }),
-    supabase
+    client
       .from('tasks')
       .select('*')
       .eq('user_id', userId)
@@ -152,7 +161,7 @@ export async function fetchOrSeedUserData(
 
   if (existingGoals.length === 0) {
     const starterGoals = createStarterFourHorizonThread();
-    const { error: seedError } = await supabase
+    const { error: seedError } = await client
       .from('goals')
       .insert(starterGoals.map((goal) => mapGoalToRow(userId, goal)));
 
@@ -173,7 +182,8 @@ export async function fetchOrSeedUserData(
 }
 
 export async function insertGoal(userId: string, goal: Goal): Promise<void> {
-  const { error } = await supabase.from('goals').insert(mapGoalToRow(userId, goal));
+  const client = requireSupabase();
+  const { error } = await client.from('goals').insert(mapGoalToRow(userId, goal));
   if (error) throw error;
 }
 
@@ -183,15 +193,16 @@ export async function replaceRoadmapGoals(
   oldGoalIds: string[],
   fallbackWeeklyGoalId: string
 ): Promise<void> {
+  const client = requireSupabase();
   if (newGoals.length > 0) {
-    const { error: insertError } = await supabase
+    const { error: insertError } = await client
       .from('goals')
       .insert(newGoals.map((goal) => mapGoalToRow(userId, goal)));
 
     if (insertError) throw insertError;
   }
 
-  const { error: relinkError } = await supabase
+  const { error: relinkError } = await client
     .from('tasks')
     .update({ goal_id: fallbackWeeklyGoalId })
     .eq('user_id', userId);
@@ -199,7 +210,7 @@ export async function replaceRoadmapGoals(
   if (relinkError) throw relinkError;
 
   if (oldGoalIds.length > 0) {
-    const { error: deleteError } = await supabase
+    const { error: deleteError } = await client
       .from('goals')
       .delete()
       .eq('user_id', userId)
@@ -215,12 +226,13 @@ export async function updateGoalStatus(
   status: Goal['status'],
   timeframe?: string
 ): Promise<void> {
+  const client = requireSupabase();
   const payload: { status: Goal['status']; timeframe?: string } = { status };
   if (timeframe !== undefined) {
     payload.timeframe = timeframe;
   }
 
-  const { error } = await supabase
+  const { error } = await client
     .from('goals')
     .update(payload)
     .eq('user_id', userId)
@@ -234,8 +246,9 @@ export async function deleteGoalsAndTasks(
   goalIds: string[]
 ): Promise<void> {
   if (goalIds.length === 0) return;
+  const client = requireSupabase();
 
-  const { error: tasksError } = await supabase
+  const { error: tasksError } = await client
     .from('tasks')
     .delete()
     .eq('user_id', userId)
@@ -243,7 +256,7 @@ export async function deleteGoalsAndTasks(
 
   if (tasksError) throw tasksError;
 
-  const { error: goalsError } = await supabase
+  const { error: goalsError } = await client
     .from('goals')
     .delete()
     .eq('user_id', userId)
@@ -253,7 +266,8 @@ export async function deleteGoalsAndTasks(
 }
 
 export async function insertTask(userId: string, task: Task): Promise<void> {
-  const { error } = await supabase.from('tasks').insert(mapTaskToRow(userId, task));
+  const client = requireSupabase();
+  const { error } = await client.from('tasks').insert(mapTaskToRow(userId, task));
   if (error) throw error;
 }
 
@@ -263,8 +277,9 @@ export async function updateTasksCompleted(
   completed: boolean
 ): Promise<void> {
   if (taskIds.length === 0) return;
+  const client = requireSupabase();
 
-  const { error } = await supabase
+  const { error } = await client
     .from('tasks')
     .update({ completed })
     .eq('user_id', userId)
@@ -278,7 +293,8 @@ export async function updateTaskDayKey(
   taskId: string,
   dayKey: Task['dayKey']
 ): Promise<void> {
-  const { error } = await supabase
+  const client = requireSupabase();
+  const { error } = await client
     .from('tasks')
     .update({ day_key: dayKey })
     .eq('user_id', userId)
@@ -293,8 +309,9 @@ export async function updateTasksDayKey(
   dayKey: Task['dayKey']
 ): Promise<void> {
   if (taskIds.length === 0) return;
+  const client = requireSupabase();
 
-  const { error } = await supabase
+  const { error } = await client
     .from('tasks')
     .update({ day_key: dayKey })
     .eq('user_id', userId)
@@ -304,7 +321,8 @@ export async function updateTasksDayKey(
 }
 
 export async function deleteTaskById(userId: string, taskId: string): Promise<void> {
-  const { error } = await supabase
+  const client = requireSupabase();
+  const { error } = await client
     .from('tasks')
     .delete()
     .eq('user_id', userId)
