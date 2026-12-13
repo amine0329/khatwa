@@ -27,7 +27,6 @@ import {
   fetchUserGoalsAndTasks,
   fetchUserStreak,
   getLocalOnboardingCompleted,
-  hasSeenGlobalOnboarding,
   insertGoal,
   insertTask,
   loadGuestRoadmap,
@@ -54,9 +53,7 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState<boolean>(
-    () => !hasSeenGlobalOnboarding()
-  );
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [tasks, setTasks] = useState<Task[]>(
     () => loadGuestRoadmap()?.tasks ?? INITIAL_TASKS
   );
@@ -104,13 +101,13 @@ export function App() {
         if (!active) return;
         setSession(data.session);
         if (!data.session) {
-          setShowOnboarding(!hasSeenGlobalOnboarding());
+          setShowOnboarding(false);
         }
         setAuthLoading(false);
       })
       .catch(() => {
         if (!active) return;
-        setShowOnboarding(!hasSeenGlobalOnboarding());
+        setShowOnboarding(false);
         setAuthLoading(false);
       });
 
@@ -121,7 +118,7 @@ export function App() {
       if (nextSession) {
         setIsGuest(false);
       } else {
-        setShowOnboarding(!hasSeenGlobalOnboarding());
+        setShowOnboarding(false);
       }
       setAuthLoading(false);
     });
@@ -590,11 +587,15 @@ export function App() {
     );
   }
 
+  if (!session && !isGuest) {
+    return <AuthPage onPreviewAsGuest={handlePreviewAsGuest} />;
+  }
+
   const metadataName = session?.user?.user_metadata?.full_name as string | undefined;
   const emailName = session?.user?.email?.split('@')[0];
-  const displayName = session
-    ? metadataName?.trim() || emailName || 'Amine'
-    : 'Guest Preview';
+  const displayName = isGuest
+    ? 'Guest Preview'
+    : metadataName?.trim() || emailName || 'Amine';
   const displaySubtitle = isSyncing
     ? 'Syncing...'
     : `${streak.currentStreak}-Day Streak`;
@@ -602,15 +603,11 @@ export function App() {
   if (showOnboarding) {
     return (
       <OnboardingWizard
-        userName={session ? displayName : undefined}
+        userName={displayName}
         onSkip={handleSkipOnboarding}
         onComplete={handleCompleteOnboarding}
       />
     );
-  }
-
-  if (!session && !isGuest) {
-    return <AuthPage onPreviewAsGuest={handlePreviewAsGuest} />;
   }
 
   return (
