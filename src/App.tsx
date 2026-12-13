@@ -135,27 +135,9 @@ export function App() {
         if (cancelled) return;
 
         setStreak(loadedStreak);
-
-        if (!onboardingDone && loadedGoals.length === 0) {
-          setGoals([]);
-          setTasks(loadedTasks);
-          setShowOnboarding(true);
-          return;
-        }
-
-        if (loadedGoals.length === 0) {
-          const seededGoals = await seedStarterGoalsForUser(userId);
-          if (cancelled) return;
-          setGoals(seededGoals);
-          setTasks(loadedTasks);
-          setShowOnboarding(false);
-          showToast('Starter 4-horizon roadmap created for your account.');
-          return;
-        }
-
         setGoals(loadedGoals);
         setTasks(loadedTasks);
-        setShowOnboarding(false);
+        setShowOnboarding(!onboardingDone);
       })
       .catch((err) => {
         if (cancelled) return;

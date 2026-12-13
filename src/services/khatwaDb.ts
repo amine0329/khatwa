@@ -582,9 +582,24 @@ export async function fetchOnboardingCompleted(userId: string): Promise<boolean>
       .eq('id', userId)
       .maybeSingle();
 
-    if (!error && data && (data as { onboarding_completed?: boolean | null }).onboarding_completed === true) {
-      setLocalOnboardingCompleted(userId, true);
-      return true;
+    if (!error && data) {
+      const isCompleted =
+        (data as { onboarding_completed?: boolean | null }).onboarding_completed === true;
+      if (isCompleted) {
+        setLocalOnboardingCompleted(userId, true);
+        return true;
+      }
+      return false;
+    }
+
+    if (!error && !data) {
+      await supabase.from('profiles').upsert(
+        {
+          id: userId,
+          onboarding_completed: false,
+        },
+        { onConflict: 'id' }
+      );
     }
   } catch {
     // Fallback gracefully to localStorage check when column/table is unavailable
