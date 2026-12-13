@@ -536,8 +536,62 @@ export async function recordDailyStreak(
   return next;
 }
 
+const ONBOARDING_SEEN_KEY = 'khatwa_onboarding_seen';
+const GUEST_GOALS_STORAGE_KEY = 'khatwa_guest_goals_v1';
+const GUEST_TASKS_STORAGE_KEY = 'khatwa_guest_tasks_v1';
+
 function getOnboardingStorageKey(userId?: string | null): string {
   return `khatwa_onboarding_${userId || 'guest'}`;
+}
+
+export function hasSeenGlobalOnboarding(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(ONBOARDING_SEEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setGlobalOnboardingSeen(seen: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (seen) {
+      window.localStorage.setItem(ONBOARDING_SEEN_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(ONBOARDING_SEEN_KEY);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+export function loadGuestRoadmap(): { goals: Goal[]; tasks: Task[] } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const rawGoals = window.localStorage.getItem(GUEST_GOALS_STORAGE_KEY);
+    const rawTasks = window.localStorage.getItem(GUEST_TASKS_STORAGE_KEY);
+    if (!rawGoals) return null;
+    const parsedGoals = JSON.parse(rawGoals) as Goal[];
+    const parsedTasks = rawTasks ? (JSON.parse(rawTasks) as Task[]) : [];
+    if (!Array.isArray(parsedGoals) || parsedGoals.length === 0) return null;
+    return {
+      goals: parsedGoals,
+      tasks: Array.isArray(parsedTasks) ? parsedTasks : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveGuestRoadmap(goals: Goal[], tasks: Task[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(GUEST_GOALS_STORAGE_KEY, JSON.stringify(goals));
+    window.localStorage.setItem(GUEST_TASKS_STORAGE_KEY, JSON.stringify(tasks));
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
 }
 
 export function getLocalOnboardingCompleted(userId?: string | null): boolean {
@@ -602,7 +656,7 @@ export async function fetchOnboardingCompleted(userId: string): Promise<boolean>
       );
     }
   } catch {
-    // Fallback gracefully to localStorage check when column/table is unavailable
+    // Fallback gracefully on missing row, column, or RLS error
   }
 
   return false;
@@ -611,7 +665,10 @@ export async function fetchOnboardingCompleted(userId: string): Promise<boolean>
 export async function markOnboardingCompleted(
   userId?: string | null
 ): Promise<void> {
-  setLocalOnboardingCompleted(userId, true);
+  setGlobalOnboardingSeen(true);
+  if (userId) {
+    setLocalOnboardingCompleted(userId, true);
+  }
 
   if (!userId || !supabase) {
     return;
@@ -655,6 +712,8 @@ export async function saveOnboardingPlan(
 
       if (tasksError) throw tasksError;
     }
+  } else {
+    saveGuestRoadmap(goals, tasks);
   }
 
   await markOnboardingCompleted(userId);

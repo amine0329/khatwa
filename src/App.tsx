@@ -26,12 +26,16 @@ import {
   fetchOnboardingCompleted,
   fetchUserGoalsAndTasks,
   fetchUserStreak,
+  getLocalOnboardingCompleted,
+  hasSeenGlobalOnboarding,
   insertGoal,
   insertTask,
+  loadGuestRoadmap,
   loadGuestStreak,
   markOnboardingCompleted,
   recordDailyStreak,
   replaceRoadmapGoals,
+  saveGuestRoadmap,
   saveOnboardingPlan,
   seedStarterGoalsForUser,
   updateGoalStatus,
@@ -50,9 +54,15 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
-  const [showOnboarding, setShowOnboarding] = useState(false);
-  const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
-  const [goals, setGoals] = useState<Goal[]>(INITIAL_GOALS);
+  const [showOnboarding, setShowOnboarding] = useState<boolean>(
+    () => !hasSeenGlobalOnboarding()
+  );
+  const [tasks, setTasks] = useState<Task[]>(
+    () => loadGuestRoadmap()?.tasks ?? INITIAL_TASKS
+  );
+  const [goals, setGoals] = useState<Goal[]>(
+    () => loadGuestRoadmap()?.goals ?? INITIAL_GOALS
+  );
   const [streak, setStreak] = useState<StreakState>(() => loadGuestStreak());
   const [justInTimeLockEnabled, setJustInTimeLockEnabled] = useState(true);
   const [smartRolloverEnabled, setSmartRolloverEnabled] = useState(true);
@@ -93,10 +103,14 @@ export function App() {
       .then(({ data }) => {
         if (!active) return;
         setSession(data.session);
+        if (!data.session) {
+          setShowOnboarding(!hasSeenGlobalOnboarding());
+        }
         setAuthLoading(false);
       })
       .catch(() => {
         if (!active) return;
+        setShowOnboarding(!hasSeenGlobalOnboarding());
         setAuthLoading(false);
       });
 
@@ -106,6 +120,8 @@ export function App() {
       setSession(nextSession);
       if (nextSession) {
         setIsGuest(false);
+      } else {
+        setShowOnboarding(!hasSeenGlobalOnboarding());
       }
       setAuthLoading(false);
     });
@@ -131,13 +147,16 @@ export function App() {
       fetchOnboardingCompleted(userId),
       fetchUserStreak(userId),
     ])
-      .then(async ([{ goals: loadedGoals, tasks: loadedTasks }, onboardingDone, loadedStreak]) => {
+      .then(([{ goals: loadedGoals, tasks: loadedTasks }, onboardingDone, loadedStreak]) => {
         if (cancelled) return;
+
+        const completedLocally = getLocalOnboardingCompleted(userId);
+        const isOnboardingComplete = completedLocally || onboardingDone;
 
         setStreak(loadedStreak);
         setGoals(loadedGoals);
         setTasks(loadedTasks);
-        setShowOnboarding(!onboardingDone);
+        setShowOnboarding(!isOnboardingComplete);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -160,9 +179,10 @@ export function App() {
   }, [userId, isGuest]);
 
   const handlePreviewAsGuest = () => {
+    const savedGuest = loadGuestRoadmap();
     setIsGuest(true);
-    setGoals(INITIAL_GOALS);
-    setTasks(INITIAL_TASKS);
+    setGoals(savedGuest?.goals ?? INITIAL_GOALS);
+    setTasks(savedGuest?.tasks ?? INITIAL_TASKS);
     setStreak(loadGuestStreak());
     setUnlockedGoalIds(new Set());
     setShowOnboarding(false);
@@ -201,18 +221,21 @@ export function App() {
   };
 
   const handleSkipOnboarding = async () => {
-    await markOnboardingCompleted(isGuest ? null : userId);
+    const activeUserId = session?.user?.id ?? null;
+    await markOnboardingCompleted(activeUserId);
 
-    if (userId && !isGuest && goals.length === 0) {
+    if (activeUserId && !isGuest && goals.length === 0) {
       try {
-        const starterGoals = await seedStarterGoalsForUser(userId);
+        const starterGoals = await seedStarterGoalsForUser(activeUserId);
         setGoals(starterGoals);
       } catch (err) {
         console.error('Failed to seed starter goals after skip:', err);
       }
-    } else if (isGuest && goals.length === 0) {
-      setGoals(INITIAL_GOALS);
-      setTasks(INITIAL_TASKS);
+    } else if (!activeUserId) {
+      const savedGuest = loadGuestRoadmap();
+      setIsGuest(true);
+      setGoals(savedGuest?.goals ?? INITIAL_GOALS);
+      setTasks(savedGuest?.tasks ?? INITIAL_TASKS);
     }
 
     setShowOnboarding(false);
@@ -224,15 +247,22 @@ export function App() {
     newGoals: Goal[],
     newTasks: Task[]
   ) => {
+    const activeUserId = session?.user?.id ?? null;
+
     try {
-      if (userId && !isGuest && goals.length > 0) {
+      if (activeUserId && !isGuest && goals.length > 0) {
         await deleteGoalsAndTasks(
-          userId,
+          activeUserId,
           goals.map((g) => g.id)
         );
       }
 
-      await saveOnboardingPlan(isGuest ? null : userId, newGoals, newTasks);
+      if (!activeUserId || isGuest) {
+        saveGuestRoadmap(newGoals, newTasks);
+        setIsGuest(true);
+      }
+
+      await saveOnboardingPlan(isGuest ? null : activeUserId, newGoals, newTasks);
 
       setGoals(newGoals);
       setTasks(newTasks);
@@ -243,9 +273,13 @@ export function App() {
     } catch (err) {
       console.error('Failed to save onboarding plan:', err);
       showToast('Could not save onboarding to Supabase. Applied locally.');
+      if (!activeUserId || isGuest) {
+        saveGuestRoadmap(newGoals, newTasks);
+        setIsGuest(true);
+      }
       setGoals(newGoals);
       setTasks(newTasks);
-      await markOnboardingCompleted(isGuest ? null : userId);
+      await markOnboardingCompleted(activeUserId);
       setShowOnboarding(false);
       setActiveTab('today');
     }
@@ -546,7 +580,7 @@ export function App() {
     }
   };
 
-  if (authLoading) {
+  if (authLoading || (Boolean(userId) && !isGuest && isSyncing)) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50/70 text-slate-600">
         <div className="rounded-2xl border border-slate-200/90 bg-white px-6 py-4 text-sm font-medium shadow-2xs">
@@ -556,15 +590,11 @@ export function App() {
     );
   }
 
-  if (!session && !isGuest) {
-    return <AuthPage onPreviewAsGuest={handlePreviewAsGuest} />;
-  }
-
   const metadataName = session?.user?.user_metadata?.full_name as string | undefined;
   const emailName = session?.user?.email?.split('@')[0];
-  const displayName = isGuest
-    ? 'Guest Preview'
-    : metadataName?.trim() || emailName || 'Amine';
+  const displayName = session
+    ? metadataName?.trim() || emailName || 'Amine'
+    : 'Guest Preview';
   const displaySubtitle = isSyncing
     ? 'Syncing...'
     : `${streak.currentStreak}-Day Streak`;
@@ -572,11 +602,15 @@ export function App() {
   if (showOnboarding) {
     return (
       <OnboardingWizard
-        userName={displayName}
+        userName={session ? displayName : undefined}
         onSkip={handleSkipOnboarding}
         onComplete={handleCompleteOnboarding}
       />
     );
+  }
+
+  if (!session && !isGuest) {
+    return <AuthPage onPreviewAsGuest={handlePreviewAsGuest} />;
   }
 
   return (
