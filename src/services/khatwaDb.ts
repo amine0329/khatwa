@@ -136,9 +136,9 @@ function createStarterFourHorizonThread(): Goal[] {
   ];
 }
 
-export async function fetchOrSeedUserData(
+export async function fetchUserGoalsAndTasks(
   userId: string
-): Promise<{ goals: Goal[]; tasks: Task[]; seeded: boolean }> {
+): Promise<{ goals: Goal[]; tasks: Task[] }> {
   const client = requireSupabase();
   const [goalsRes, tasksRes] = await Promise.all([
     client
@@ -156,17 +156,31 @@ export async function fetchOrSeedUserData(
   if (goalsRes.error) throw goalsRes.error;
   if (tasksRes.error) throw tasksRes.error;
 
-  const existingGoals = (goalsRes.data as GoalRow[]).map(mapGoalFromRow);
-  const existingTasks = (tasksRes.data as TaskRow[]).map(mapTaskFromRow);
+  return {
+    goals: (goalsRes.data as GoalRow[]).map(mapGoalFromRow),
+    tasks: (tasksRes.data as TaskRow[]).map(mapTaskFromRow),
+  };
+}
+
+export async function seedStarterGoalsForUser(userId: string): Promise<Goal[]> {
+  const client = requireSupabase();
+  const starterGoals = createStarterFourHorizonThread();
+  const { error: seedError } = await client
+    .from('goals')
+    .insert(starterGoals.map((goal) => mapGoalToRow(userId, goal)));
+
+  if (seedError) throw seedError;
+  return starterGoals;
+}
+
+export async function fetchOrSeedUserData(
+  userId: string
+): Promise<{ goals: Goal[]; tasks: Task[]; seeded: boolean }> {
+  const { goals: existingGoals, tasks: existingTasks } =
+    await fetchUserGoalsAndTasks(userId);
 
   if (existingGoals.length === 0) {
-    const starterGoals = createStarterFourHorizonThread();
-    const { error: seedError } = await client
-      .from('goals')
-      .insert(starterGoals.map((goal) => mapGoalToRow(userId, goal)));
-
-    if (seedError) throw seedError;
-
+    const starterGoals = await seedStarterGoalsForUser(userId);
     return {
       goals: starterGoals,
       tasks: existingTasks,
@@ -520,4 +534,113 @@ export async function recordDailyStreak(
   }
 
   return next;
+}
+
+function getOnboardingStorageKey(userId?: string | null): string {
+  return `khatwa_onboarding_${userId || 'guest'}`;
+}
+
+export function getLocalOnboardingCompleted(userId?: string | null): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(getOnboardingStorageKey(userId)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setLocalOnboardingCompleted(
+  userId: string | null | undefined,
+  completed: boolean
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const key = getOnboardingStorageKey(userId);
+    if (completed) {
+      window.localStorage.setItem(key, 'true');
+    } else {
+      window.localStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage errors in restricted environments
+  }
+}
+
+export async function fetchOnboardingCompleted(userId: string): Promise<boolean> {
+  if (getLocalOnboardingCompleted(userId)) {
+    return true;
+  }
+
+  if (!supabase) {
+    return false;
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('onboarding_completed')
+      .eq('id', userId)
+      .maybeSingle();
+
+    if (!error && data && (data as { onboarding_completed?: boolean | null }).onboarding_completed === true) {
+      setLocalOnboardingCompleted(userId, true);
+      return true;
+    }
+  } catch {
+    // Fallback gracefully to localStorage check when column/table is unavailable
+  }
+
+  return false;
+}
+
+export async function markOnboardingCompleted(
+  userId?: string | null
+): Promise<void> {
+  setLocalOnboardingCompleted(userId, true);
+
+  if (!userId || !supabase) {
+    return;
+  }
+
+  try {
+    const { error } = await supabase.from('profiles').upsert(
+      {
+        id: userId,
+        onboarding_completed: true,
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      console.warn('Could not persist onboarding_completed to profiles:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to persist onboarding_completed:', err);
+  }
+}
+
+export async function saveOnboardingPlan(
+  userId: string | null | undefined,
+  goals: Goal[],
+  tasks: Task[]
+): Promise<void> {
+  if (userId && supabase) {
+    if (goals.length > 0) {
+      const { error: goalsError } = await supabase
+        .from('goals')
+        .insert(goals.map((goal) => mapGoalToRow(userId, goal)));
+
+      if (goalsError) throw goalsError;
+    }
+
+    if (tasks.length > 0) {
+      const { error: tasksError } = await supabase
+        .from('tasks')
+        .insert(tasks.map((task) => mapTaskToRow(userId, task)));
+
+      if (tasksError) throw tasksError;
+    }
+  }
+
+  await markOnboardingCompleted(userId);
 }

@@ -6,12 +6,14 @@
   Plus,
   Trash2,
   Sparkles,
+  Flame,
 } from 'lucide-react';
-import type { Goal, Task } from '../../types/khatwa';
+import type { Goal, StreakState, Task } from '../../types/khatwa';
 
 interface TodayPageProps {
   tasks: Task[];
   goals: Goal[];
+  streak: StreakState;
   smartRolloverEnabled: boolean;
   onToggleTask: (taskId: string) => void;
   onCompleteDay: (taskIds: string[]) => void;
@@ -25,6 +27,7 @@ interface TodayPageProps {
 export function TodayPage({
   tasks,
   goals,
+  streak,
   smartRolloverEnabled,
   onToggleTask,
   onCompleteDay,
@@ -42,14 +45,31 @@ export function TodayPage({
 
   return (
     <div className="space-y-7">
-      <header className="flex items-start justify-between">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">Today</h1>
           <p className="mt-1 text-sm text-slate-500">Small steps toward the bigger picture.</p>
         </div>
-        <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-          TUE, DEC 8
-        </span>
+        <div className="flex items-center gap-2.5">
+          <span
+            title={`Longest streak: ${streak.longestStreak} days`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+              streak.currentStreak > 0
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                : 'border-slate-200 bg-white text-slate-500'
+            }`}
+          >
+            <Flame
+              className={`h-3.5 w-3.5 ${
+                streak.currentStreak > 0 ? 'text-emerald-600' : 'text-slate-400'
+              }`}
+            />
+            <span>{streak.currentStreak}-Day Streak</span>
+          </span>
+          <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
+            TUE, DEC 8
+          </span>
+        </div>
       </header>
 
       <section className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
@@ -146,6 +166,26 @@ export function TodayPage({
         )}
 
         <div className="space-y-2.5">
+          {todayTasks.length === 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-white/80 p-5">
+              <div>
+                <p className="text-sm font-semibold text-slate-800">
+                  No steps scheduled for Today yet
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Add one small action linked to your active weekly goal.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenQuickAdd}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Task</span>
+              </button>
+            </div>
+          )}
           {todayTasks.map((task) => (
             <div
               key={task.id}

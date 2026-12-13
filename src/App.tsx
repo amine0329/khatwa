@@ -1,7 +1,9 @@
 ﻿import { useEffect, useMemo, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import { Download, X } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
 import { QuickAddModal } from './components/ui/QuickAddModal';
+import { OnboardingWizard } from './components/OnboardingWizard';
 import { TodayPage } from './pages/Today/TodayPage';
 import { RoadmapPage } from './pages/Roadmap/RoadmapPage';
 import { PlanPage } from './pages/Plan/PlanPage';
@@ -14,22 +16,31 @@ import {
   isGoalPeriodInFuture,
   unlockGoalEarly,
 } from './features/planning/justInTimeEngine';
+import { usePwaInstall } from './hooks/usePwaInstall';
 import { INITIAL_GOALS, INITIAL_TASKS } from './utils/mockData';
 import { supabase } from './services/supabase';
 import {
+  computeNextStreak,
   deleteGoalsAndTasks,
   deleteTaskById,
-  fetchOrSeedUserData,
+  fetchOnboardingCompleted,
+  fetchUserGoalsAndTasks,
+  fetchUserStreak,
   insertGoal,
   insertTask,
+  loadGuestStreak,
+  markOnboardingCompleted,
+  recordDailyStreak,
   replaceRoadmapGoals,
+  saveOnboardingPlan,
+  seedStarterGoalsForUser,
   updateGoalStatus,
   updateTaskDayKey,
   updateTasksCompleted,
   updateTasksDayKey,
 } from './services/khatwaDb';
 import type { RoadmapHorizonDraft } from './services/khatwaAiService';
-import type { Goal, GoalLevel, TabId, Task } from './types/khatwa';
+import type { Goal, GoalLevel, StreakState, TabId, Task } from './types/khatwa';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -39,12 +50,22 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('today');
   const [isQuickAddOpen, setIsQuickAddOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [tasks, setTasks] = useState<Task[]>(INITIAL_TASKS);
   const [goals, setGoals] = useState<Goal[]>(INITIAL_GOALS);
+  const [streak, setStreak] = useState<StreakState>(() => loadGuestStreak());
   const [justInTimeLockEnabled, setJustInTimeLockEnabled] = useState(true);
   const [smartRolloverEnabled, setSmartRolloverEnabled] = useState(true);
   const [unlockedGoalIds, setUnlockedGoalIds] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<string | null>(null);
+
+  const {
+    canInstall,
+    isInstalled,
+    bannerDismissed,
+    dismissBanner,
+    promptInstall,
+  } = usePwaInstall();
 
   const calculatedGoals = useMemo(() => {
     const lockedAdjustedGoals = applyJustInTimeLock(
@@ -105,14 +126,36 @@ export function App() {
 
     let cancelled = false;
 
-    fetchOrSeedUserData(userId)
-      .then(({ goals: loadedGoals, tasks: loadedTasks, seeded }) => {
+    Promise.all([
+      fetchUserGoalsAndTasks(userId),
+      fetchOnboardingCompleted(userId),
+      fetchUserStreak(userId),
+    ])
+      .then(async ([{ goals: loadedGoals, tasks: loadedTasks }, onboardingDone, loadedStreak]) => {
         if (cancelled) return;
+
+        setStreak(loadedStreak);
+
+        if (!onboardingDone && loadedGoals.length === 0) {
+          setGoals([]);
+          setTasks(loadedTasks);
+          setShowOnboarding(true);
+          return;
+        }
+
+        if (loadedGoals.length === 0) {
+          const seededGoals = await seedStarterGoalsForUser(userId);
+          if (cancelled) return;
+          setGoals(seededGoals);
+          setTasks(loadedTasks);
+          setShowOnboarding(false);
+          showToast('Starter 4-horizon roadmap created for your account.');
+          return;
+        }
+
         setGoals(loadedGoals);
         setTasks(loadedTasks);
-        if (seeded) {
-          showToast('Starter 4-horizon roadmap created for your account.');
-        }
+        setShowOnboarding(false);
       })
       .catch((err) => {
         if (cancelled) return;
@@ -138,7 +181,9 @@ export function App() {
     setIsGuest(true);
     setGoals(INITIAL_GOALS);
     setTasks(INITIAL_TASKS);
+    setStreak(loadGuestStreak());
     setUnlockedGoalIds(new Set());
+    setShowOnboarding(false);
     setActiveTab('today');
   };
 
@@ -154,9 +199,74 @@ export function App() {
     setIsGuest(false);
     setSyncedUserId(null);
     setUnlockedGoalIds(new Set());
+    setShowOnboarding(false);
     setGoals([]);
     setTasks([]);
     setActiveTab('today');
+  };
+
+  const triggerStreakUpdate = () => {
+    const optimistic = computeNextStreak(streak);
+    setStreak(optimistic);
+
+    recordDailyStreak(isGuest ? null : userId, streak)
+      .then((persisted) => {
+        setStreak(persisted);
+      })
+      .catch((err) => {
+        console.warn('Streak sync warning:', err);
+      });
+  };
+
+  const handleSkipOnboarding = async () => {
+    await markOnboardingCompleted(isGuest ? null : userId);
+
+    if (userId && !isGuest && goals.length === 0) {
+      try {
+        const starterGoals = await seedStarterGoalsForUser(userId);
+        setGoals(starterGoals);
+      } catch (err) {
+        console.error('Failed to seed starter goals after skip:', err);
+      }
+    } else if (isGuest && goals.length === 0) {
+      setGoals(INITIAL_GOALS);
+      setTasks(INITIAL_TASKS);
+    }
+
+    setShowOnboarding(false);
+    setActiveTab('today');
+    showToast('Onboarding skipped — you can launch Goal Setup anytime in Account.');
+  };
+
+  const handleCompleteOnboarding = async (
+    newGoals: Goal[],
+    newTasks: Task[]
+  ) => {
+    try {
+      if (userId && !isGuest && goals.length > 0) {
+        await deleteGoalsAndTasks(
+          userId,
+          goals.map((g) => g.id)
+        );
+      }
+
+      await saveOnboardingPlan(isGuest ? null : userId, newGoals, newTasks);
+
+      setGoals(newGoals);
+      setTasks(newTasks);
+      setUnlockedGoalIds(new Set());
+      setShowOnboarding(false);
+      setActiveTab('today');
+      showToast('Your personalized Khatwa roadmap is ready!');
+    } catch (err) {
+      console.error('Failed to save onboarding plan:', err);
+      showToast('Could not save onboarding to Supabase. Applied locally.');
+      setGoals(newGoals);
+      setTasks(newTasks);
+      await markOnboardingCompleted(isGuest ? null : userId);
+      setShowOnboarding(false);
+      setActiveTab('today');
+    }
   };
 
   const handleToggleTask = (taskId: string) => {
@@ -169,6 +279,10 @@ export function App() {
         task.id === taskId ? { ...task, completed: nextCompleted } : task
       )
     );
+
+    if (nextCompleted) {
+      triggerStreakUpdate();
+    }
 
     if (userId && !isGuest) {
       updateTasksCompleted(userId, [taskId], nextCompleted).catch((err) => {
@@ -187,6 +301,8 @@ export function App() {
         idSet.has(task.id) ? { ...task, completed: true } : task
       )
     );
+
+    triggerStreakUpdate();
 
     if (userId && !isGuest) {
       updateTasksCompleted(userId, taskIds, true).catch((err) => {
@@ -437,6 +553,17 @@ export function App() {
     }
   };
 
+  const handleInstallPwa = async () => {
+    const outcome = await promptInstall();
+    if (outcome === 'accepted') {
+      showToast('Khatwa installed on your device!');
+    } else if (outcome === 'unavailable') {
+      showToast(
+        'Open your browser menu and select "Install app" or "Add to Home Screen".'
+      );
+    }
+  };
+
   if (authLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50/70 text-slate-600">
@@ -456,11 +583,19 @@ export function App() {
   const displayName = isGuest
     ? 'Guest Preview'
     : metadataName?.trim() || emailName || 'Amine';
-  const displaySubtitle = isGuest
-    ? 'Local Preview'
-    : isSyncing
-      ? 'Syncing...'
-      : 'Synced Account';
+  const displaySubtitle = isSyncing
+    ? 'Syncing...'
+    : `${streak.currentStreak}-Day Streak`;
+
+  if (showOnboarding) {
+    return (
+      <OnboardingWizard
+        userName={displayName}
+        onSkip={handleSkipOnboarding}
+        onComplete={handleCompleteOnboarding}
+      />
+    );
+  }
 
   return (
     <div className="flex min-h-screen bg-slate-50/70 text-slate-900">
@@ -475,6 +610,34 @@ export function App() {
 
       <main className="flex-1 p-5 pb-24 md:p-8">
         <div className="mx-auto max-w-3xl">
+          {canInstall && !bannerDismissed && (
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950 shadow-2xs">
+              <div className="flex items-center gap-2.5">
+                <Download className="h-4 w-4 shrink-0 text-indigo-600" />
+                <span>
+                  <strong>Install Khatwa:</strong> Add Khatwa to your home screen for fast daily access.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => void handleInstallPwa()}
+                  className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
+                >
+                  Install
+                </button>
+                <button
+                  type="button"
+                  onClick={dismissBanner}
+                  aria-label="Dismiss install banner"
+                  className="rounded-lg p-1 text-indigo-500 hover:bg-indigo-100 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {toast && (
             <div className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-800 shadow-2xs">
               {toast}
@@ -485,6 +648,7 @@ export function App() {
             <TodayPage
               tasks={tasks}
               goals={calculatedGoals}
+              streak={streak}
               smartRolloverEnabled={smartRolloverEnabled}
               onToggleTask={handleToggleTask}
               onCompleteDay={handleCompleteDay}
@@ -526,8 +690,11 @@ export function App() {
               userEmail={session?.user?.email}
               goals={calculatedGoals}
               tasks={tasks}
+              streak={streak}
               justInTimeLockEnabled={justInTimeLockEnabled}
               smartRolloverEnabled={smartRolloverEnabled}
+              canInstallPwa={canInstall}
+              isPwaInstalled={isInstalled}
               onToggleJustInTimeLock={() => {
                 setJustInTimeLockEnabled((prev) => {
                   const next = !prev;
@@ -550,6 +717,8 @@ export function App() {
                   return next;
                 });
               }}
+              onInstallPwa={() => void handleInstallPwa()}
+              onLaunchOnboarding={() => setShowOnboarding(true)}
               onSignOut={handleSignOut}
             />
           )}

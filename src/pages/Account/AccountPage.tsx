@@ -1,15 +1,31 @@
-import { Flame, Lock, CornerUpRight, LogOut, CheckCircle2, TrendingUp, Clock } from 'lucide-react';
-import type { Goal, Task } from '../../types/khatwa';
+import {
+  Flame,
+  Lock,
+  CornerUpRight,
+  LogOut,
+  CheckCircle2,
+  TrendingUp,
+  Clock,
+  Smartphone,
+  Download,
+  Compass,
+} from 'lucide-react';
+import type { Goal, StreakState, Task } from '../../types/khatwa';
 
 interface AccountPageProps {
   userName: string;
   userEmail?: string;
   goals: Goal[];
   tasks: Task[];
+  streak: StreakState;
   justInTimeLockEnabled: boolean;
   smartRolloverEnabled: boolean;
+  canInstallPwa: boolean;
+  isPwaInstalled: boolean;
   onToggleJustInTimeLock: () => void;
   onToggleSmartRollover: () => void;
+  onInstallPwa: () => void;
+  onLaunchOnboarding: () => void;
   onSignOut: () => void;
 }
 
@@ -25,10 +41,15 @@ export function AccountPage({
   userEmail,
   goals,
   tasks,
+  streak,
   justInTimeLockEnabled,
   smartRolloverEnabled,
+  canInstallPwa,
+  isPwaInstalled,
   onToggleJustInTimeLock,
   onToggleSmartRollover,
+  onInstallPwa,
+  onLaunchOnboarding,
   onSignOut,
 }: AccountPageProps) {
   const initials = getInitials(userName);
@@ -84,10 +105,15 @@ export function AccountPage({
           </div>
         </div>
 
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700">
-          <Flame className="h-3.5 w-3.5 text-emerald-600" />
-          <span>12-Day Streak</span>
-        </span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700">
+            <Flame className="h-3.5 w-3.5 text-emerald-600" />
+            <span>{streak.currentStreak}-Day Streak</span>
+          </span>
+          <span className="rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-600">
+            Best: {streak.longestStreak}d
+          </span>
+        </div>
       </section>
 
       <section className="space-y-3">
@@ -193,6 +219,66 @@ export function AccountPage({
               />
             </button>
           </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-4 p-4">
+            <div className="flex items-start gap-3">
+              <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <Compass className="h-4 w-4" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold text-slate-900">Goal Setup Wizard</p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Re-run the 4-step questionnaire to build a fresh goal hierarchy.
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={onLaunchOnboarding}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+            >
+              Setup Roadmap
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold text-slate-900">App &amp; Device</h2>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+              <Smartphone className="h-4 w-4" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-slate-900">Install Khatwa App</p>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {isPwaInstalled
+                  ? 'Running in standalone app mode.'
+                  : canInstallPwa
+                    ? 'Add Khatwa to your home screen or desktop for instant access.'
+                    : 'Use your browser Share or Install menu to add Khatwa to your home screen.'}
+              </p>
+            </div>
+          </div>
+
+          {isPwaInstalled ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>Installed</span>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={onInstallPwa}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>Install Khatwa App</span>
+            </button>
+          )}
         </div>
       </section>
 
