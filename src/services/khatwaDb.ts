@@ -1,6 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
-import type { Goal, GoalLevel, StreakState, Task } from '../types/khatwa';
+import type {
+  Goal,
+  GoalLevel,
+  StreakState,
+  Task,
+  TaskPriority,
+  TaskRecurrence,
+} from '../types/khatwa';
 
 function requireSupabase(): SupabaseClient {
   if (!supabase) {
@@ -31,7 +38,86 @@ interface TaskRow {
   completed: boolean;
   is_focus: boolean;
   day_key: Task['dayKey'];
+  description?: string | null;
+  scheduled_date?: string | null;
+  scheduled_time?: string | null;
+  duration_minutes?: number | null;
+  deadline?: string | null;
+  priority?: TaskPriority | null;
+  tags?: string[] | null;
+  reminder?: string | null;
+  recurrence?: TaskRecurrence | null;
   created_at?: string;
+}
+
+type TaskExtendedMetadata = Pick<
+  Task,
+  | 'description'
+  | 'scheduledDate'
+  | 'scheduledTime'
+  | 'durationMinutes'
+  | 'deadline'
+  | 'priority'
+  | 'tags'
+  | 'reminder'
+  | 'recurrence'
+>;
+
+function getTaskMetaStorageKey(userId: string): string {
+  return `khatwa_task_meta_${userId}`;
+}
+
+function loadCachedTaskMetaMap(
+  userId: string
+): Record<string, TaskExtendedMetadata> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(getTaskMetaStorageKey(userId));
+    if (!raw) return {};
+    return JSON.parse(raw) as Record<string, TaskExtendedMetadata>;
+  } catch {
+    return {};
+  }
+}
+
+function cacheTaskMetadata(userId: string, task: Task): void {
+  if (typeof window === 'undefined') return;
+  const meta: TaskExtendedMetadata = {
+    description: task.description,
+    scheduledDate: task.scheduledDate,
+    scheduledTime: task.scheduledTime,
+    durationMinutes: task.durationMinutes,
+    deadline: task.deadline,
+    priority: task.priority,
+    tags: task.tags,
+    reminder: task.reminder,
+    recurrence: task.recurrence,
+  };
+  const hasAny = Object.values(meta).some(
+    (v) => v !== undefined && (!Array.isArray(v) || v.length > 0)
+  );
+  if (!hasAny) return;
+
+  try {
+    const map = loadCachedTaskMetaMap(userId);
+    map[task.id] = meta;
+    window.localStorage.setItem(getTaskMetaStorageKey(userId), JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function removeCachedTaskMetadata(userId: string, taskId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    const map = loadCachedTaskMetaMap(userId);
+    if (taskId in map) {
+      delete map[taskId];
+      window.localStorage.setItem(getTaskMetaStorageKey(userId), JSON.stringify(map));
+    }
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 function mapGoalFromRow(row: GoalRow): Goal {
@@ -61,7 +147,10 @@ function mapGoalToRow(userId: string, goal: Goal): GoalRow {
   };
 }
 
-function mapTaskFromRow(row: TaskRow): Task {
+function mapTaskFromRow(
+  row: TaskRow,
+  cachedMeta?: TaskExtendedMetadata
+): Task {
   return {
     id: row.id,
     title: row.title,
@@ -70,10 +159,19 @@ function mapTaskFromRow(row: TaskRow): Task {
     completed: row.completed,
     isFocus: row.is_focus,
     dayKey: row.day_key,
+    description: row.description ?? cachedMeta?.description,
+    scheduledDate: row.scheduled_date ?? cachedMeta?.scheduledDate,
+    scheduledTime: row.scheduled_time ?? cachedMeta?.scheduledTime,
+    durationMinutes: row.duration_minutes ?? cachedMeta?.durationMinutes,
+    deadline: row.deadline ?? cachedMeta?.deadline,
+    priority: row.priority ?? cachedMeta?.priority,
+    tags: row.tags ?? cachedMeta?.tags,
+    reminder: row.reminder ?? cachedMeta?.reminder,
+    recurrence: row.recurrence ?? cachedMeta?.recurrence,
   };
 }
 
-function mapTaskToRow(userId: string, task: Task): TaskRow {
+function mapCoreTaskToRow(userId: string, task: Task): TaskRow {
   return {
     id: task.id,
     user_id: userId,
@@ -84,6 +182,20 @@ function mapTaskToRow(userId: string, task: Task): TaskRow {
     is_focus: task.isFocus,
     day_key: task.dayKey,
   };
+}
+
+function mapTaskToRow(userId: string, task: Task): TaskRow {
+  const row: TaskRow = mapCoreTaskToRow(userId, task);
+  if (task.description !== undefined) row.description = task.description;
+  if (task.scheduledDate !== undefined) row.scheduled_date = task.scheduledDate;
+  if (task.scheduledTime !== undefined) row.scheduled_time = task.scheduledTime;
+  if (task.durationMinutes !== undefined) row.duration_minutes = task.durationMinutes;
+  if (task.deadline !== undefined) row.deadline = task.deadline;
+  if (task.priority !== undefined) row.priority = task.priority;
+  if (task.tags !== undefined) row.tags = task.tags;
+  if (task.reminder !== undefined) row.reminder = task.reminder;
+  if (task.recurrence !== undefined) row.recurrence = task.recurrence;
+  return row;
 }
 
 function createStarterFourHorizonThread(): Goal[] {
@@ -156,9 +268,13 @@ export async function fetchUserGoalsAndTasks(
   if (goalsRes.error) throw goalsRes.error;
   if (tasksRes.error) throw tasksRes.error;
 
+  const cachedMetaMap = loadCachedTaskMetaMap(userId);
+
   return {
     goals: (goalsRes.data as GoalRow[]).map(mapGoalFromRow),
-    tasks: (tasksRes.data as TaskRow[]).map(mapTaskFromRow),
+    tasks: (tasksRes.data as TaskRow[]).map((row) =>
+      mapTaskFromRow(row, cachedMetaMap[row.id])
+    ),
   };
 }
 
@@ -281,8 +397,25 @@ export async function deleteGoalsAndTasks(
 
 export async function insertTask(userId: string, task: Task): Promise<void> {
   const client = requireSupabase();
+  cacheTaskMetadata(userId, task);
+
   const { error } = await client.from('tasks').insert(mapTaskToRow(userId, task));
-  if (error) throw error;
+  if (!error) return;
+
+  const isUnknownColumnError =
+    error.code === 'PGRST204' ||
+    error.message.toLowerCase().includes('column') ||
+    error.message.toLowerCase().includes('schema cache');
+
+  if (isUnknownColumnError) {
+    const { error: fallbackError } = await client
+      .from('tasks')
+      .insert(mapCoreTaskToRow(userId, task));
+    if (fallbackError) throw fallbackError;
+    return;
+  }
+
+  throw error;
 }
 
 export async function updateTasksCompleted(
@@ -336,6 +469,7 @@ export async function updateTasksDayKey(
 
 export async function deleteTaskById(userId: string, taskId: string): Promise<void> {
   const client = requireSupabase();
+  removeCachedTaskMetadata(userId, taskId);
   const { error } = await client
     .from('tasks')
     .delete()

@@ -13,6 +13,9 @@ export interface Goal {
   status: 'active' | 'locked';
 }
 
+export type TaskPriority = 'none' | 'low' | 'medium' | 'high';
+export type TaskRecurrence = 'none' | 'daily' | 'weekdays' | 'weekly' | 'monthly';
+
 export interface Task {
   id: string;
   title: string;
@@ -21,6 +24,31 @@ export interface Task {
   completed: boolean;
   isFocus: boolean;
   dayKey: 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
+  description?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  durationMinutes?: number;
+  deadline?: string;
+  priority?: TaskPriority;
+  tags?: string[];
+  reminder?: string;
+  recurrence?: TaskRecurrence;
+}
+
+export interface NewTaskInput {
+  title: string;
+  goalId: string;
+  isFocus: boolean;
+  dayKey: Task['dayKey'];
+  description?: string;
+  scheduledDate?: string;
+  scheduledTime?: string;
+  durationMinutes?: number;
+  deadline?: string;
+  priority?: TaskPriority;
+  tags?: string[];
+  reminder?: string;
+  recurrence?: TaskRecurrence;
 }
 
 export interface StreakState {

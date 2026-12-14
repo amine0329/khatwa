@@ -1,4 +1,5 @@
-﻿import {
+﻿import { useState } from 'react';
+import {
   Link2,
   ArrowRight,
   Check,
@@ -7,8 +8,19 @@
   Trash2,
   Sparkles,
   Flame,
+  Clock,
+  Timer,
+  Flag,
+  Repeat,
+  Bell,
 } from 'lucide-react';
-import type { Goal, StreakState, Task } from '../../types/khatwa';
+import { TaskComposer } from '../../components/TaskComposer';
+import {
+  formatDurationMinutes,
+  formatShortIsoDate,
+  getPriorityMeta,
+} from '../../utils/taskFormatting';
+import type { Goal, NewTaskInput, StreakState, Task } from '../../types/khatwa';
 
 interface TodayPageProps {
   tasks: Task[];
@@ -20,6 +32,7 @@ interface TodayPageProps {
   onRolloverTask: (taskId: string) => void;
   onRolloverRemaining: (taskIds: string[]) => void;
   onDeleteTask: (taskId: string) => void;
+  onAddTask: (input: NewTaskInput) => void;
   onOpenQuickAdd: () => void;
   onNavigateToRoadmap: () => void;
 }
@@ -34,9 +47,11 @@ export function TodayPage({
   onRolloverTask,
   onRolloverRemaining,
   onDeleteTask,
+  onAddTask,
   onOpenQuickAdd,
   onNavigateToRoadmap,
 }: TodayPageProps) {
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
   const activeHorizons = goals.filter((g) => g.status === 'active').slice(0, 4);
   const todayTasks = tasks.filter((t) => t.dayKey === 'tue');
   const incompleteTodayTasks = todayTasks.filter((t) => !t.completed);
@@ -128,16 +143,40 @@ export function TodayPage({
             </span>
           </div>
 
-          <button
-            onClick={() =>
-              onCompleteDay(incompleteTodayTasks.map((t) => t.id))
-            }
-            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 cursor-pointer"
-          >
-            <Check className="h-3.5 w-3.5" />
-            <span>Complete Day</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsComposerOpen((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>Add Task</span>
+            </button>
+
+            <button
+              onClick={() =>
+                onCompleteDay(incompleteTodayTasks.map((t) => t.id))
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 cursor-pointer"
+            >
+              <Check className="h-3.5 w-3.5" />
+              <span>Complete Day</span>
+            </button>
+          </div>
         </div>
+
+        {isComposerOpen && (
+          <TaskComposer
+            goals={goals.filter((g) => g.status === 'active')}
+            defaultToToday={true}
+            autoFocus={true}
+            onSubmit={(input) => {
+              onAddTask(input);
+              setIsComposerOpen(false);
+            }}
+            onCancel={() => setIsComposerOpen(false)}
+          />
+        )}
 
         {isDayComplete && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/80 p-4 shadow-2xs">
@@ -166,7 +205,7 @@ export function TodayPage({
         )}
 
         <div className="space-y-2.5">
-          {todayTasks.length === 0 && (
+          {todayTasks.length === 0 && !isComposerOpen && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-white/80 p-5">
               <div>
                 <p className="text-sm font-semibold text-slate-800">
@@ -178,7 +217,7 @@ export function TodayPage({
               </div>
               <button
                 type="button"
-                onClick={onOpenQuickAdd}
+                onClick={() => setIsComposerOpen(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
@@ -186,60 +225,128 @@ export function TodayPage({
               </button>
             </div>
           )}
-          {todayTasks.map((task) => (
-            <div
-              key={task.id}
-              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs transition hover:border-slate-300"
-            >
-              <button
-                onClick={() => onToggleTask(task.id)}
-                className="flex flex-1 items-start gap-3.5 text-left cursor-pointer"
+          {todayTasks.map((task) => {
+            const hasPriority = task.priority && task.priority !== 'none';
+            const priorityMeta = getPriorityMeta(task.priority);
+
+            return (
+              <div
+                key={task.id}
+                className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs transition hover:border-slate-300"
               >
-                <span
-                  className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
-                    task.completed
-                      ? 'border-indigo-600 bg-indigo-600 text-white'
-                      : 'border-slate-300 bg-white'
-                  }`}
+                <button
+                  onClick={() => onToggleTask(task.id)}
+                  className="flex flex-1 items-start gap-3.5 text-left cursor-pointer"
                 >
-                  {task.completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                </span>
-                <div>
-                  <p
-                    className={`text-sm font-semibold ${
-                      task.completed ? 'line-through text-slate-400' : 'text-slate-900'
+                  <span
+                    className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
+                      task.completed
+                        ? 'border-indigo-600 bg-indigo-600 text-white'
+                        : 'border-slate-300 bg-white'
                     }`}
                   >
-                    {task.title}
-                  </p>
-                  <span className="mt-1.5 inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-500">
-                    {task.tag}
+                    {task.completed && <Check className="h-3.5 w-3.5 stroke-[3]" />}
                   </span>
-                </div>
-              </button>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={`text-sm font-semibold ${
+                        task.completed ? 'line-through text-slate-400' : 'text-slate-900'
+                      }`}
+                    >
+                      {task.title}
+                    </p>
+                    {task.description && (
+                      <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                        {task.description}
+                      </p>
+                    )}
 
-              <div className="flex shrink-0 items-center gap-2">
-                {!task.completed && (
-                  <button
-                    onClick={() => onRolloverTask(task.id)}
-                    title="Move to tomorrow"
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-                  >
-                    <CornerUpRight className="h-3.5 w-3.5 text-slate-400" />
-                    <span>Rollover</span>
-                  </button>
-                )}
-                <button
-                  onClick={() => onDeleteTask(task.id)}
-                  title="Delete task"
-                  aria-label={`Delete ${task.title}`}
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-200 p-2 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                        {task.tag}
+                      </span>
+
+                      {task.scheduledTime && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          <Clock className="h-3 w-3 text-indigo-500" />
+                          <span>{task.scheduledTime}</span>
+                        </span>
+                      )}
+
+                      {task.durationMinutes && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                          <Timer className="h-3 w-3 text-emerald-600" />
+                          <span>{formatDurationMinutes(task.durationMinutes)}</span>
+                        </span>
+                      )}
+
+                      {hasPriority && (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${priorityMeta.badgeClass}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${priorityMeta.dotClass}`}
+                          />
+                          <span>{priorityMeta.label}</span>
+                        </span>
+                      )}
+
+                      {task.deadline && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-rose-200/80 bg-rose-50/70 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                          <Flag className="h-3 w-3" />
+                          <span>Due {formatShortIsoDate(task.deadline)}</span>
+                        </span>
+                      )}
+
+                      {task.tags?.map((extraTag) => (
+                        <span
+                          key={extraTag}
+                          className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700"
+                        >
+                          {extraTag}
+                        </span>
+                      ))}
+
+                      {task.reminder && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
+                          <Bell className="h-3 w-3" />
+                          <span>{task.reminder}</span>
+                        </span>
+                      )}
+
+                      {task.recurrence && task.recurrence !== 'none' && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-500">
+                          <Repeat className="h-3 w-3" />
+                          <span>{task.recurrence}</span>
+                        </span>
+                      )}
+                    </div>
+                  </div>
                 </button>
+
+                <div className="flex shrink-0 items-center gap-2">
+                  {!task.completed && (
+                    <button
+                      onClick={() => onRolloverTask(task.id)}
+                      title="Move to tomorrow"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
+                    >
+                      <CornerUpRight className="h-3.5 w-3.5 text-slate-400" />
+                      <span>Rollover</span>
+                    </button>
+                  )}
+                  <button
+                    onClick={() => onDeleteTask(task.id)}
+                    title="Delete task"
+                    aria-label={`Delete ${task.title}`}
+                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 p-2 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
 
         {smartRolloverEnabled && incompleteTodayTasks.length > 0 && (

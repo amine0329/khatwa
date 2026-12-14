@@ -43,7 +43,14 @@ import {
   updateTasksDayKey,
 } from './services/khatwaDb';
 import type { RoadmapHorizonDraft } from './services/khatwaAiService';
-import type { Goal, GoalLevel, StreakState, TabId, Task } from './types/khatwa';
+import type {
+  Goal,
+  GoalLevel,
+  NewTaskInput,
+  StreakState,
+  TabId,
+  Task,
+} from './types/khatwa';
 
 export function App() {
   const [session, setSession] = useState<Session | null>(null);
@@ -374,23 +381,38 @@ export function App() {
     }
   };
 
-  const handleAddTask = (
-    title: string,
-    goalId: string,
-    isFocus: boolean,
-    dayKey: Task['dayKey']
-  ) => {
-    const linkedGoal = goals.find((g) => g.id === goalId);
+  const handleAddTask = (input: NewTaskInput) => {
+    const linkedGoal = goals.find((g) => g.id === input.goalId);
+    const primaryLabel =
+      linkedGoal?.shortLabel ??
+      (input.tags && input.tags.length > 0 ? input.tags[0] : 'General');
+
     const newTask: Task = {
       id: crypto.randomUUID(),
-      title,
-      goalId,
-      tag: `${linkedGoal?.shortLabel ?? 'W2'} - Focus`,
+      title: input.title,
+      goalId: input.goalId,
+      tag: linkedGoal ? `${primaryLabel} - Focus` : primaryLabel,
       completed: false,
-      isFocus,
-      dayKey,
+      isFocus: input.isFocus,
+      dayKey: input.dayKey,
+      description: input.description,
+      scheduledDate: input.scheduledDate,
+      scheduledTime: input.scheduledTime,
+      durationMinutes: input.durationMinutes,
+      deadline: input.deadline,
+      priority: input.priority,
+      tags: input.tags,
+      reminder: input.reminder,
+      recurrence: input.recurrence,
     };
-    setTasks((prev) => [newTask, ...prev]);
+
+    setTasks((prev) => {
+      const next = [newTask, ...prev];
+      if (!userId || isGuest) {
+        saveGuestRoadmap(goals, next);
+      }
+      return next;
+    });
     showToast('New task added to your thread.');
 
     if (userId && !isGuest) {
@@ -668,6 +690,7 @@ export function App() {
               onRolloverTask={handleRolloverTask}
               onRolloverRemaining={handleRolloverRemaining}
               onDeleteTask={handleDeleteTask}
+              onAddTask={handleAddTask}
               onOpenQuickAdd={() => setIsQuickAddOpen(true)}
               onNavigateToRoadmap={() => setActiveTab('roadmap')}
             />
