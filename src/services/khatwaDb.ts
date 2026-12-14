@@ -4,6 +4,7 @@ import { createDefaultLifeAreas } from '../utils/lifeAreaMeta';
 import type {
   Goal,
   GoalLevel,
+  GoalLog,
   LifeArea,
   LifeAreaColor,
   LifeAreaIconName,
@@ -32,6 +33,10 @@ interface GoalRow {
   timeframe: string;
   status: 'active' | 'locked';
   life_area_id?: string | null;
+  target_value?: number | null;
+  current_value?: number | null;
+  unit?: string | null;
+  target_date?: string | null;
   created_at?: string;
 }
 
@@ -129,32 +134,52 @@ function removeCachedTaskMetadata(userId: string, taskId: string): void {
   }
 }
 
-function getGoalAreaStorageKey(userId: string): string {
-  return `khatwa_goal_areas_${userId}`;
+type GoalExtendedMetadata = Pick<
+  Goal,
+  'lifeAreaId' | 'targetValue' | 'currentValue' | 'unit' | 'targetDate'
+>;
+
+function getGoalMetaStorageKey(userId: string): string {
+  return `khatwa_goal_meta_${userId}`;
 }
 
-function loadCachedGoalAreaMap(userId: string): Record<string, string> {
+function loadCachedGoalMetaMap(
+  userId: string
+): Record<string, GoalExtendedMetadata> {
   if (typeof window === 'undefined') return {};
   try {
-    const raw = window.localStorage.getItem(getGoalAreaStorageKey(userId));
-    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    const raw = window.localStorage.getItem(getGoalMetaStorageKey(userId));
+    return raw ? (JSON.parse(raw) as Record<string, GoalExtendedMetadata>) : {};
   } catch {
     return {};
   }
 }
 
-function cacheGoalArea(userId: string, goal: Goal): void {
-  if (typeof window === 'undefined' || !goal.lifeAreaId) return;
+function cacheGoalMetadata(userId: string, goal: Partial<Goal> & { id: string }): void {
+  if (typeof window === 'undefined') return;
   try {
-    const map = loadCachedGoalAreaMap(userId);
-    map[goal.id] = goal.lifeAreaId;
-    window.localStorage.setItem(getGoalAreaStorageKey(userId), JSON.stringify(map));
+    const map = loadCachedGoalMetaMap(userId);
+    const prev = map[goal.id] ?? {};
+    const merged: GoalExtendedMetadata = {
+      lifeAreaId: goal.lifeAreaId ?? prev.lifeAreaId,
+      targetValue: goal.targetValue ?? prev.targetValue,
+      currentValue: goal.currentValue ?? prev.currentValue,
+      unit: goal.unit ?? prev.unit,
+      targetDate: goal.targetDate ?? prev.targetDate,
+    };
+    if (Object.values(merged).some((v) => v !== undefined)) {
+      map[goal.id] = merged;
+      window.localStorage.setItem(getGoalMetaStorageKey(userId), JSON.stringify(map));
+    }
   } catch {
     // Ignore storage errors
   }
 }
 
-function mapGoalFromRow(row: GoalRow, cachedAreaId?: string): Goal {
+function mapGoalFromRow(
+  row: GoalRow,
+  cachedMeta?: GoalExtendedMetadata
+): Goal {
   return {
     id: row.id,
     title: row.title,
@@ -164,7 +189,11 @@ function mapGoalFromRow(row: GoalRow, cachedAreaId?: string): Goal {
     progress: row.progress ?? 0,
     timeframe: row.timeframe,
     status: row.status,
-    lifeAreaId: row.life_area_id ?? cachedAreaId,
+    lifeAreaId: row.life_area_id ?? cachedMeta?.lifeAreaId,
+    targetValue: row.target_value ?? cachedMeta?.targetValue,
+    currentValue: row.current_value ?? cachedMeta?.currentValue,
+    unit: row.unit ?? cachedMeta?.unit,
+    targetDate: row.target_date ?? cachedMeta?.targetDate,
   };
 }
 
@@ -185,6 +214,10 @@ function mapCoreGoalToRow(userId: string, goal: Goal): GoalRow {
 function mapGoalToRow(userId: string, goal: Goal): GoalRow {
   const row = mapCoreGoalToRow(userId, goal);
   if (goal.lifeAreaId !== undefined) row.life_area_id = goal.lifeAreaId;
+  if (goal.targetValue !== undefined) row.target_value = goal.targetValue;
+  if (goal.currentValue !== undefined) row.current_value = goal.currentValue;
+  if (goal.unit !== undefined) row.unit = goal.unit;
+  if (goal.targetDate !== undefined) row.target_date = goal.targetDate;
   return row;
 }
 
@@ -312,11 +345,11 @@ export async function fetchUserGoalsAndTasks(
   if (tasksRes.error) throw tasksRes.error;
 
   const cachedMetaMap = loadCachedTaskMetaMap(userId);
-  const cachedGoalAreaMap = loadCachedGoalAreaMap(userId);
+  const cachedGoalMetaMap = loadCachedGoalMetaMap(userId);
 
   return {
     goals: (goalsRes.data as GoalRow[]).map((row) =>
-      mapGoalFromRow(row, cachedGoalAreaMap[row.id])
+      mapGoalFromRow(row, cachedGoalMetaMap[row.id])
     ),
     tasks: (tasksRes.data as TaskRow[]).map((row) =>
       mapTaskFromRow(row, cachedMetaMap[row.id])
@@ -359,7 +392,7 @@ export async function fetchOrSeedUserData(
 
 export async function insertGoal(userId: string, goal: Goal): Promise<void> {
   const client = requireSupabase();
-  cacheGoalArea(userId, goal);
+  cacheGoalMetadata(userId, goal);
 
   const { error } = await client.from('goals').insert(mapGoalToRow(userId, goal));
   if (!error) return;
@@ -1192,5 +1225,134 @@ export async function deleteProjectById(
     }
   } catch (err) {
     console.warn('Failed to delete project:', err);
+  }
+}
+
+interface GoalLogRow {
+  id: string;
+  user_id: string;
+  goal_id: string;
+  value: number;
+  note?: string | null;
+  logged_at: string;
+}
+
+function getGoalLogsStorageKey(userId?: string | null): string {
+  return userId ? `khatwa_goal_logs_${userId}` : 'khatwa_guest_goal_logs_v1';
+}
+
+export function loadLocalGoalLogs(userId?: string | null): GoalLog[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(getGoalLogsStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as GoalLog[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalGoalLogs(
+  logs: GoalLog[],
+  userId?: string | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getGoalLogsStorageKey(userId),
+      JSON.stringify(logs)
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function fetchGoalLogs(userId: string): Promise<GoalLog[]> {
+  if (!supabase) {
+    return loadLocalGoalLogs(userId);
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('goal_logs')
+      .select('*')
+      .eq('user_id', userId)
+      .order('logged_at', { ascending: true });
+
+    if (error || !data) {
+      return loadLocalGoalLogs(userId);
+    }
+
+    const logs: GoalLog[] = (data as GoalLogRow[]).map((row) => ({
+      id: row.id,
+      goalId: row.goal_id,
+      value: Number(row.value),
+      note: row.note ?? undefined,
+      loggedAt: row.logged_at,
+    }));
+
+    saveLocalGoalLogs(logs, userId);
+    return logs;
+  } catch {
+    return loadLocalGoalLogs(userId);
+  }
+}
+
+export async function insertGoalLog(
+  userId: string | null | undefined,
+  log: GoalLog
+): Promise<void> {
+  const existing = loadLocalGoalLogs(userId);
+  saveLocalGoalLogs([...existing, log], userId);
+
+  if (!userId || !supabase) return;
+
+  try {
+    const { error } = await supabase.from('goal_logs').insert({
+      id: log.id,
+      user_id: userId,
+      goal_id: log.goalId,
+      value: log.value,
+      note: log.note ?? null,
+      logged_at: log.loggedAt,
+    });
+    if (error) {
+      console.warn('Could not insert goal_log to Supabase:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to insert goal_log:', err);
+  }
+}
+
+export async function updateGoalQuantitative(
+  userId: string | null | undefined,
+  goalId: string,
+  updates: Partial<Pick<Goal, 'currentValue' | 'targetValue' | 'unit' | 'targetDate'>>
+): Promise<void> {
+  if (!userId || !supabase) return;
+
+  cacheGoalMetadata(userId, { id: goalId, ...updates });
+
+  const payload: Record<string, unknown> = {};
+  if (updates.currentValue !== undefined) payload.current_value = updates.currentValue;
+  if (updates.targetValue !== undefined) payload.target_value = updates.targetValue;
+  if (updates.unit !== undefined) payload.unit = updates.unit;
+  if (updates.targetDate !== undefined) payload.target_date = updates.targetDate;
+
+  if (Object.keys(payload).length === 0) return;
+
+  try {
+    const { error } = await supabase
+      .from('goals')
+      .update(payload)
+      .eq('user_id', userId)
+      .eq('id', goalId);
+
+    if (error) {
+      console.warn('Could not update quantitative goal fields:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to update quantitative goal fields:', err);
   }
 }

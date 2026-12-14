@@ -8,6 +8,10 @@ interface NewGoalInput {
   level: GoalLevel;
   parentId: string;
   timeframe: string;
+  targetValue?: number;
+  currentValue?: number;
+  unit?: string;
+  targetDate?: string;
 }
 
 interface RoadmapPageProps {
@@ -94,6 +98,10 @@ export function RoadmapPage({
   const [level, setLevel] = useState<Exclude<GoalLevel, 'vision'>>('weekly');
   const [parentId, setParentId] = useState('');
   const [timeframe, setTimeframe] = useState('');
+  const [targetValueInput, setTargetValueInput] = useState('');
+  const [currentValueInput, setCurrentValueInput] = useState('');
+  const [unitInput, setUnitInput] = useState('');
+  const [targetDateInput, setTargetDateInput] = useState('');
 
   const parentOptions = useMemo(() => {
     const preferredParentLevel = PARENT_LEVEL_BY_LEVEL[level];
@@ -113,17 +121,29 @@ export function RoadmapPage({
     const trimmedTitle = title.trim();
     if (!trimmedTitle || !effectiveParentId) return;
 
+    const parsedTarget = Number(targetValueInput);
+    const hasTarget = targetValueInput.trim() !== '' && parsedTarget > 0;
+    const parsedCurrent = Number(currentValueInput);
+
     onAddGoal({
       title: trimmedTitle,
       shortLabel: shortLabel.trim() || trimmedTitle.slice(0, 16),
       level,
       parentId: effectiveParentId,
       timeframe: timeframe.trim() || DEFAULT_TIMEFRAME_BY_LEVEL[level],
+      targetValue: hasTarget ? parsedTarget : undefined,
+      currentValue: hasTarget ? (Number.isFinite(parsedCurrent) ? parsedCurrent : 0) : undefined,
+      unit: hasTarget ? unitInput.trim() || undefined : undefined,
+      targetDate: targetDateInput || undefined,
     });
 
     setTitle('');
     setShortLabel('');
     setTimeframe('');
+    setTargetValueInput('');
+    setCurrentValueInput('');
+    setUnitInput('');
+    setTargetDateInput('');
     setIsFormOpen(false);
   };
 
@@ -223,6 +243,45 @@ export function RoadmapPage({
                 placeholder="e.g., Week 5 Objective"
                 className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm outline-none focus:border-indigo-600"
               />
+            </div>
+
+            <div className="sm:col-span-2 border-t border-slate-100 pt-3">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Quantitative Target (Optional)
+              </p>
+              <div className="mt-2 grid gap-2.5 sm:grid-cols-4">
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={currentValueInput}
+                  onChange={(e) => setCurrentValueInput(e.target.value)}
+                  placeholder="Current (e.g. 0)"
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  step="any"
+                  value={targetValueInput}
+                  onChange={(e) => setTargetValueInput(e.target.value)}
+                  placeholder="Target (e.g. 10000)"
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                />
+                <input
+                  type="text"
+                  value={unitInput}
+                  onChange={(e) => setUnitInput(e.target.value)}
+                  placeholder="Unit (e.g. MAD, km)"
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                />
+                <input
+                  type="date"
+                  value={targetDateInput}
+                  onChange={(e) => setTargetDateInput(e.target.value)}
+                  className="rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600"
+                />
+              </div>
             </div>
           </div>
 

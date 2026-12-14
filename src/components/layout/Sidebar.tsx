@@ -7,6 +7,7 @@
   LogOut,
   User,
   Layers,
+  BarChart3,
 } from 'lucide-react';
 import { KhatwaLogo } from '../ui/KhatwaLogo';
 import type { TabId } from '../../types/khatwa';
@@ -25,6 +26,7 @@ const NAV_ITEMS: { id: TabId; label: string; shortLabel: string; icon: typeof Ca
   { id: 'lifeAreas', label: 'Life Areas', shortLabel: 'Areas', icon: Layers },
   { id: 'roadmap', label: 'Roadmap', shortLabel: 'Roadmap', icon: Map },
   { id: 'plan', label: 'Plan', shortLabel: 'Plan', icon: Calendar },
+  { id: 'insights', label: 'Insights', shortLabel: 'Insights', icon: BarChart3 },
   { id: 'ai', label: 'Khatwa AI', shortLabel: 'AI', icon: Sparkles },
 ];
 
@@ -115,7 +117,7 @@ export function Sidebar({
         </div>
       </aside>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around border-t border-slate-200 bg-white/95 py-2 backdrop-blur-xs md:hidden">
+      <nav className="fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around overflow-x-auto border-t border-slate-200 bg-white/95 px-1 py-2 backdrop-blur-xs md:hidden">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.id;
@@ -123,12 +125,12 @@ export function Sidebar({
             <button
               key={item.id}
               onClick={() => onSelectTab(item.id)}
-              className={`flex flex-col items-center gap-1 px-3 py-1 text-xs font-medium ${
+              className={`flex shrink-0 flex-col items-center gap-1 px-2 py-1 text-[11px] font-medium ${
                 isActive ? 'text-indigo-600 font-semibold' : 'text-slate-500'
               }`}
             >
-              <div className={`rounded-full px-3 py-1 ${isActive ? 'bg-indigo-50' : ''}`}>
-                <Icon className="h-5 w-5" />
+              <div className={`rounded-full px-2.5 py-1 ${isActive ? 'bg-indigo-50' : ''}`}>
+                <Icon className="h-4 w-4" />
               </div>
               <span>{item.shortLabel}</span>
             </button>
@@ -137,12 +139,12 @@ export function Sidebar({
         <button
           type="button"
           onClick={() => onSelectTab('account')}
-          className={`flex flex-col items-center gap-1 px-3 py-1 text-xs font-medium ${
+          className={`flex shrink-0 flex-col items-center gap-1 px-2 py-1 text-[11px] font-medium ${
             isAccountActive ? 'text-indigo-600 font-semibold' : 'text-slate-500'
           }`}
         >
-          <div className={`rounded-full px-3 py-1 ${isAccountActive ? 'bg-indigo-50' : ''}`}>
-            <User className="h-5 w-5" />
+          <div className={`rounded-full px-2.5 py-1 ${isAccountActive ? 'bg-indigo-50' : ''}`}>
+            <User className="h-4 w-4" />
           </div>
           <span>Account</span>
         </button>

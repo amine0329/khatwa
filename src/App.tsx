@@ -8,6 +8,7 @@ import { TodayPage } from './pages/Today/TodayPage';
 import { LifeAreasPage } from './pages/LifeAreas/LifeAreasPage';
 import { RoadmapPage } from './pages/Roadmap/RoadmapPage';
 import { PlanPage } from './pages/Plan/PlanPage';
+import { InsightsPage } from './pages/Insights/InsightsPage';
 import { AIPage } from './pages/AI/AIPage';
 import { AccountPage } from './pages/Account/AccountPage';
 import { AuthPage } from './pages/Auth/AuthPage';
@@ -25,17 +26,20 @@ import {
   deleteGoalsAndTasks,
   deleteProjectById,
   deleteTaskById,
+  fetchGoalLogs,
   fetchOnboardingCompleted,
   fetchOrSeedLifeAreasAndProjects,
   fetchUserGoalsAndTasks,
   fetchUserStreak,
   getLocalOnboardingCompleted,
   insertGoal,
+  insertGoalLog,
   insertLifeArea,
   insertProject,
   insertTask,
   loadGuestRoadmap,
   loadGuestStreak,
+  loadLocalGoalLogs,
   loadLocalLifeAreas,
   loadLocalProjects,
   markOnboardingCompleted,
@@ -44,6 +48,7 @@ import {
   saveGuestRoadmap,
   saveOnboardingPlan,
   seedStarterGoalsForUser,
+  updateGoalQuantitative,
   updateGoalStatus,
   updateProjectStatus,
   updateTaskDayKey,
@@ -54,6 +59,7 @@ import type { RoadmapHorizonDraft } from './services/khatwaAiService';
 import type {
   Goal,
   GoalLevel,
+  GoalLog,
   LifeArea,
   LifeAreaColor,
   LifeAreaIconName,
@@ -84,6 +90,9 @@ export function App() {
   );
   const [projects, setProjects] = useState<Project[]>(() =>
     loadLocalProjects(null)
+  );
+  const [goalLogs, setGoalLogs] = useState<GoalLog[]>(() =>
+    loadLocalGoalLogs(null)
   );
   const [streak, setStreak] = useState<StreakState>(() => loadGuestStreak());
   const [justInTimeLockEnabled, setJustInTimeLockEnabled] = useState(true);
@@ -169,6 +178,7 @@ export function App() {
       fetchOnboardingCompleted(userId),
       fetchUserStreak(userId),
       fetchOrSeedLifeAreasAndProjects(userId),
+      fetchGoalLogs(userId),
     ])
       .then(
         ([
@@ -176,6 +186,7 @@ export function App() {
           onboardingDone,
           loadedStreak,
           { lifeAreas: loadedAreas, projects: loadedProjects },
+          loadedGoalLogs,
         ]) => {
           if (cancelled) return;
 
@@ -187,6 +198,7 @@ export function App() {
           setTasks(loadedTasks);
           setLifeAreas(loadedAreas);
           setProjects(loadedProjects);
+          setGoalLogs(loadedGoalLogs);
           setShowOnboarding(!isOnboardingComplete);
         }
       )
@@ -217,6 +229,7 @@ export function App() {
     setTasks(savedGuest?.tasks ?? INITIAL_TASKS);
     setLifeAreas(loadLocalLifeAreas(null));
     setProjects(loadLocalProjects(null));
+    setGoalLogs(loadLocalGoalLogs(null));
     setStreak(loadGuestStreak());
     setUnlockedGoalIds(new Set());
     setShowOnboarding(false);
@@ -466,6 +479,10 @@ export function App() {
     parentId: string | null;
     timeframe: string;
     lifeAreaId?: string;
+    targetValue?: number;
+    currentValue?: number;
+    unit?: string;
+    targetDate?: string;
   }) => {
     const shouldLock =
       justInTimeLockEnabled &&
@@ -486,6 +503,10 @@ export function App() {
       timeframe: input.timeframe,
       status: shouldLock ? 'locked' : 'active',
       lifeAreaId: input.lifeAreaId,
+      targetValue: input.targetValue,
+      currentValue: input.currentValue,
+      unit: input.unit,
+      targetDate: input.targetDate,
     };
     setGoals((prev) => {
       const next = [...prev, newGoal];
@@ -494,6 +515,23 @@ export function App() {
       }
       return next;
     });
+
+    if (
+      typeof newGoal.targetValue === 'number' &&
+      newGoal.targetValue > 0 &&
+      (newGoal.currentValue ?? 0) > 0
+    ) {
+      const initialLog: GoalLog = {
+        id: crypto.randomUUID(),
+        goalId: newGoal.id,
+        value: newGoal.currentValue ?? 0,
+        note: 'Initial baseline',
+        loggedAt: new Date().toISOString(),
+      };
+      setGoalLogs((prev) => [...prev, initialLog]);
+      void insertGoalLog(isGuest ? null : userId, initialLog);
+    }
+
     showToast(
       shouldLock
         ? 'Future goal added and locked until its period starts.'
@@ -506,6 +544,38 @@ export function App() {
         showToast('Failed to save new goal to Supabase.');
       });
     }
+  };
+
+  const handleLogGoalMetric = (input: {
+    goalId: string;
+    nextTotalValue: number;
+    deltaOrValue: number;
+    note?: string;
+  }) => {
+    setGoals((prev) => {
+      const next = prev.map((g) =>
+        g.id === input.goalId ? { ...g, currentValue: input.nextTotalValue } : g
+      );
+      if (!userId || isGuest) {
+        saveGuestRoadmap(next, tasks);
+      }
+      return next;
+    });
+
+    const newLog: GoalLog = {
+      id: crypto.randomUUID(),
+      goalId: input.goalId,
+      value: input.nextTotalValue,
+      note: input.note,
+      loggedAt: new Date().toISOString(),
+    };
+    setGoalLogs((prev) => [...prev, newLog]);
+    showToast('Progress metric logged.');
+
+    void updateGoalQuantitative(isGuest ? null : userId, input.goalId, {
+      currentValue: input.nextTotalValue,
+    });
+    void insertGoalLog(isGuest ? null : userId, newLog);
   };
 
   const handleAddLifeArea = (input: {
@@ -830,6 +900,16 @@ export function App() {
               tasks={tasks}
               onOpenQuickAdd={() => setIsQuickAddOpen(true)}
               onAutoSplit={handleAutoSplit}
+            />
+          )}
+          {activeTab === 'insights' && (
+            <InsightsPage
+              goals={calculatedGoals}
+              goalLogs={goalLogs}
+              tasks={tasks}
+              lifeAreas={lifeAreas}
+              onLogGoalMetric={handleLogGoalMetric}
+              onAddMetricGoal={handleAddGoal}
             />
           )}
           {activeTab === 'ai' && (

@@ -3,6 +3,7 @@
   | 'lifeAreas'
   | 'roadmap'
   | 'plan'
+  | 'insights'
   | 'ai'
   | 'account';
 
@@ -61,6 +62,18 @@ export interface Goal {
   timeframe: string;
   status: 'active' | 'locked';
   lifeAreaId?: string;
+  targetValue?: number;
+  currentValue?: number;
+  unit?: string;
+  targetDate?: string;
+}
+
+export interface GoalLog {
+  id: string;
+  goalId: string;
+  value: number;
+  note?: string;
+  loggedAt: string;
 }
 
 export type TaskPriority = 'none' | 'low' | 'medium' | 'high';

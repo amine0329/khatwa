@@ -49,6 +49,11 @@ export function recalculateGoalsProgress(goals: Goal[], tasks: Task[]): Goal[] {
         if (total > 0) {
           const completed = goalTasks.filter((t) => t.completed).length;
           nextProgress = Math.round((completed / total) * 100);
+        } else if (current.targetValue && current.targetValue > 0) {
+          const rawPct = Math.round(
+            ((current.currentValue ?? 0) / current.targetValue) * 100
+          );
+          nextProgress = Math.max(0, Math.min(100, rawPct));
         }
       }
 
