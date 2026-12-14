@@ -11,6 +11,7 @@ import {
   Clock,
   Timer,
   Flag,
+  FolderKanban,
   Repeat,
   Bell,
 } from 'lucide-react';
@@ -20,11 +21,20 @@ import {
   formatShortIsoDate,
   getPriorityMeta,
 } from '../../utils/taskFormatting';
-import type { Goal, NewTaskInput, StreakState, Task } from '../../types/khatwa';
+import type {
+  Goal,
+  LifeArea,
+  NewTaskInput,
+  Project,
+  StreakState,
+  Task,
+} from '../../types/khatwa';
 
 interface TodayPageProps {
   tasks: Task[];
   goals: Goal[];
+  projects?: Project[];
+  lifeAreas?: LifeArea[];
   streak: StreakState;
   smartRolloverEnabled: boolean;
   onToggleTask: (taskId: string) => void;
@@ -40,6 +50,8 @@ interface TodayPageProps {
 export function TodayPage({
   tasks,
   goals,
+  projects = [],
+  lifeAreas = [],
   streak,
   smartRolloverEnabled,
   onToggleTask,
@@ -168,6 +180,8 @@ export function TodayPage({
         {isComposerOpen && (
           <TaskComposer
             goals={goals.filter((g) => g.status === 'active')}
+            projects={projects}
+            lifeAreas={lifeAreas}
             defaultToToday={true}
             autoFocus={true}
             onSubmit={(input) => {
@@ -228,6 +242,9 @@ export function TodayPage({
           {todayTasks.map((task) => {
             const hasPriority = task.priority && task.priority !== 'none';
             const priorityMeta = getPriorityMeta(task.priority);
+            const linkedProject = task.projectId
+              ? projects.find((p) => p.id === task.projectId)
+              : undefined;
 
             return (
               <div
@@ -265,6 +282,13 @@ export function TodayPage({
                       <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
                         {task.tag}
                       </span>
+
+                      {linkedProject && (
+                        <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200/80 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
+                          <FolderKanban className="h-3 w-3" />
+                          <span>{linkedProject.title}</span>
+                        </span>
+                      )}
 
                       {task.scheduledTime && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-slate-200/80 bg-slate-50 px-2 py-0.5 text-[11px] font-medium text-slate-600">

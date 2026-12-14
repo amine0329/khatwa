@@ -1,6 +1,55 @@
-﻿export type TabId = 'today' | 'roadmap' | 'plan' | 'ai' | 'account';
+﻿export type TabId =
+  | 'today'
+  | 'lifeAreas'
+  | 'roadmap'
+  | 'plan'
+  | 'ai'
+  | 'account';
 
 export type GoalLevel = 'vision' | 'annual' | 'monthly' | 'weekly';
+
+export type LifeAreaColor =
+  | 'indigo'
+  | 'emerald'
+  | 'amber'
+  | 'violet'
+  | 'sky'
+  | 'blue'
+  | 'rose'
+  | 'pink'
+  | 'teal';
+
+export type LifeAreaIconName =
+  | 'Briefcase'
+  | 'Dumbbell'
+  | 'Wallet'
+  | 'Sparkles'
+  | 'Gamepad2'
+  | 'GraduationCap'
+  | 'Users'
+  | 'Heart'
+  | 'Sun'
+  | 'Compass'
+  | 'Code2'
+  | 'BookOpen';
+
+export interface LifeArea {
+  id: string;
+  name: string;
+  icon: LifeAreaIconName;
+  color: LifeAreaColor;
+  createdAt: string;
+}
+
+export interface Project {
+  id: string;
+  lifeAreaId: string;
+  goalId: string;
+  title: string;
+  description?: string;
+  status: 'active' | 'completed';
+  createdAt: string;
+}
 
 export interface Goal {
   id: string;
@@ -11,6 +60,7 @@ export interface Goal {
   progress: number;
   timeframe: string;
   status: 'active' | 'locked';
+  lifeAreaId?: string;
 }
 
 export type TaskPriority = 'none' | 'low' | 'medium' | 'high';
@@ -20,6 +70,7 @@ export interface Task {
   id: string;
   title: string;
   goalId: string;
+  projectId?: string;
   tag: string;
   completed: boolean;
   isFocus: boolean;
@@ -38,6 +89,7 @@ export interface Task {
 export interface NewTaskInput {
   title: string;
   goalId: string;
+  projectId?: string;
   isFocus: boolean;
   dayKey: Task['dayKey'];
   description?: string;

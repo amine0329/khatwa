@@ -1,8 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
+import { createDefaultLifeAreas } from '../utils/lifeAreaMeta';
 import type {
   Goal,
   GoalLevel,
+  LifeArea,
+  LifeAreaColor,
+  LifeAreaIconName,
+  Project,
   StreakState,
   Task,
   TaskPriority,
@@ -26,6 +31,7 @@ interface GoalRow {
   progress: number;
   timeframe: string;
   status: 'active' | 'locked';
+  life_area_id?: string | null;
   created_at?: string;
 }
 
@@ -34,6 +40,7 @@ interface TaskRow {
   user_id: string;
   title: string;
   goal_id: string;
+  project_id?: string | null;
   tag: string;
   completed: boolean;
   is_focus: boolean;
@@ -52,6 +59,7 @@ interface TaskRow {
 
 type TaskExtendedMetadata = Pick<
   Task,
+  | 'projectId'
   | 'description'
   | 'scheduledDate'
   | 'scheduledTime'
@@ -83,6 +91,7 @@ function loadCachedTaskMetaMap(
 function cacheTaskMetadata(userId: string, task: Task): void {
   if (typeof window === 'undefined') return;
   const meta: TaskExtendedMetadata = {
+    projectId: task.projectId,
     description: task.description,
     scheduledDate: task.scheduledDate,
     scheduledTime: task.scheduledTime,
@@ -120,7 +129,32 @@ function removeCachedTaskMetadata(userId: string, taskId: string): void {
   }
 }
 
-function mapGoalFromRow(row: GoalRow): Goal {
+function getGoalAreaStorageKey(userId: string): string {
+  return `khatwa_goal_areas_${userId}`;
+}
+
+function loadCachedGoalAreaMap(userId: string): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(getGoalAreaStorageKey(userId));
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function cacheGoalArea(userId: string, goal: Goal): void {
+  if (typeof window === 'undefined' || !goal.lifeAreaId) return;
+  try {
+    const map = loadCachedGoalAreaMap(userId);
+    map[goal.id] = goal.lifeAreaId;
+    window.localStorage.setItem(getGoalAreaStorageKey(userId), JSON.stringify(map));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function mapGoalFromRow(row: GoalRow, cachedAreaId?: string): Goal {
   return {
     id: row.id,
     title: row.title,
@@ -130,10 +164,11 @@ function mapGoalFromRow(row: GoalRow): Goal {
     progress: row.progress ?? 0,
     timeframe: row.timeframe,
     status: row.status,
+    lifeAreaId: row.life_area_id ?? cachedAreaId,
   };
 }
 
-function mapGoalToRow(userId: string, goal: Goal): GoalRow {
+function mapCoreGoalToRow(userId: string, goal: Goal): GoalRow {
   return {
     id: goal.id,
     user_id: userId,
@@ -147,6 +182,12 @@ function mapGoalToRow(userId: string, goal: Goal): GoalRow {
   };
 }
 
+function mapGoalToRow(userId: string, goal: Goal): GoalRow {
+  const row = mapCoreGoalToRow(userId, goal);
+  if (goal.lifeAreaId !== undefined) row.life_area_id = goal.lifeAreaId;
+  return row;
+}
+
 function mapTaskFromRow(
   row: TaskRow,
   cachedMeta?: TaskExtendedMetadata
@@ -155,6 +196,7 @@ function mapTaskFromRow(
     id: row.id,
     title: row.title,
     goalId: row.goal_id,
+    projectId: row.project_id ?? cachedMeta?.projectId,
     tag: row.tag,
     completed: row.completed,
     isFocus: row.is_focus,
@@ -186,6 +228,7 @@ function mapCoreTaskToRow(userId: string, task: Task): TaskRow {
 
 function mapTaskToRow(userId: string, task: Task): TaskRow {
   const row: TaskRow = mapCoreTaskToRow(userId, task);
+  if (task.projectId !== undefined) row.project_id = task.projectId;
   if (task.description !== undefined) row.description = task.description;
   if (task.scheduledDate !== undefined) row.scheduled_date = task.scheduledDate;
   if (task.scheduledTime !== undefined) row.scheduled_time = task.scheduledTime;
@@ -269,9 +312,12 @@ export async function fetchUserGoalsAndTasks(
   if (tasksRes.error) throw tasksRes.error;
 
   const cachedMetaMap = loadCachedTaskMetaMap(userId);
+  const cachedGoalAreaMap = loadCachedGoalAreaMap(userId);
 
   return {
-    goals: (goalsRes.data as GoalRow[]).map(mapGoalFromRow),
+    goals: (goalsRes.data as GoalRow[]).map((row) =>
+      mapGoalFromRow(row, cachedGoalAreaMap[row.id])
+    ),
     tasks: (tasksRes.data as TaskRow[]).map((row) =>
       mapTaskFromRow(row, cachedMetaMap[row.id])
     ),
@@ -313,8 +359,25 @@ export async function fetchOrSeedUserData(
 
 export async function insertGoal(userId: string, goal: Goal): Promise<void> {
   const client = requireSupabase();
+  cacheGoalArea(userId, goal);
+
   const { error } = await client.from('goals').insert(mapGoalToRow(userId, goal));
-  if (error) throw error;
+  if (!error) return;
+
+  const isUnknownColumnError =
+    error.code === 'PGRST204' ||
+    error.message.toLowerCase().includes('column') ||
+    error.message.toLowerCase().includes('schema cache');
+
+  if (isUnknownColumnError) {
+    const { error: fallbackError } = await client
+      .from('goals')
+      .insert(mapCoreGoalToRow(userId, goal));
+    if (fallbackError) throw fallbackError;
+    return;
+  }
+
+  throw error;
 }
 
 export async function replaceRoadmapGoals(
@@ -851,4 +914,283 @@ export async function saveOnboardingPlan(
   }
 
   await markOnboardingCompleted(userId);
+}
+
+interface LifeAreaRow {
+  id: string;
+  user_id: string;
+  name: string;
+  icon: LifeAreaIconName;
+  color: LifeAreaColor;
+  created_at?: string;
+}
+
+interface ProjectRow {
+  id: string;
+  user_id: string;
+  life_area_id: string;
+  goal_id: string;
+  title: string;
+  description?: string | null;
+  status: 'active' | 'completed';
+  created_at?: string;
+}
+
+function getLifeAreasStorageKey(userId?: string | null): string {
+  return userId ? `khatwa_life_areas_${userId}` : 'khatwa_guest_life_areas_v1';
+}
+
+function getProjectsStorageKey(userId?: string | null): string {
+  return userId ? `khatwa_projects_${userId}` : 'khatwa_guest_projects_v1';
+}
+
+export function loadLocalLifeAreas(userId?: string | null): LifeArea[] {
+  if (typeof window === 'undefined') return createDefaultLifeAreas();
+  try {
+    const raw = window.localStorage.getItem(getLifeAreasStorageKey(userId));
+    if (!raw) {
+      const defaults = createDefaultLifeAreas();
+      window.localStorage.setItem(
+        getLifeAreasStorageKey(userId),
+        JSON.stringify(defaults)
+      );
+      return defaults;
+    }
+    const parsed = JSON.parse(raw) as LifeArea[];
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+    const defaults = createDefaultLifeAreas();
+    window.localStorage.setItem(
+      getLifeAreasStorageKey(userId),
+      JSON.stringify(defaults)
+    );
+    return defaults;
+  } catch {
+    return createDefaultLifeAreas();
+  }
+}
+
+export function saveLocalLifeAreas(
+  areas: LifeArea[],
+  userId?: string | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getLifeAreasStorageKey(userId),
+      JSON.stringify(areas)
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function loadLocalProjects(userId?: string | null): Project[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(getProjectsStorageKey(userId));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Project[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveLocalProjects(
+  projects: Project[],
+  userId?: string | null
+): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getProjectsStorageKey(userId),
+      JSON.stringify(projects)
+    );
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function fetchOrSeedLifeAreasAndProjects(
+  userId: string
+): Promise<{ lifeAreas: LifeArea[]; projects: Project[] }> {
+  if (!supabase) {
+    return {
+      lifeAreas: loadLocalLifeAreas(userId),
+      projects: loadLocalProjects(userId),
+    };
+  }
+
+  try {
+    const [areasRes, projectsRes] = await Promise.all([
+      supabase
+        .from('life_areas')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+      supabase
+        .from('projects')
+        .select('*')
+        .eq('user_id', userId)
+        .order('created_at', { ascending: true }),
+    ]);
+
+    if (areasRes.error || projectsRes.error) {
+      return {
+        lifeAreas: loadLocalLifeAreas(userId),
+        projects: loadLocalProjects(userId),
+      };
+    }
+
+    let areas: LifeArea[] = (areasRes.data as LifeAreaRow[]).map((row) => ({
+      id: row.id,
+      name: row.name,
+      icon: row.icon,
+      color: row.color,
+      createdAt: row.created_at ?? new Date().toISOString(),
+    }));
+
+    if (areas.length === 0) {
+      areas = createDefaultLifeAreas();
+      const { error: seedError } = await supabase.from('life_areas').insert(
+        areas.map((a) => ({
+          id: a.id,
+          user_id: userId,
+          name: a.name,
+          icon: a.icon,
+          color: a.color,
+          created_at: a.createdAt,
+        }))
+      );
+      if (seedError) {
+        console.warn('Could not seed life_areas in Supabase:', seedError.message);
+      }
+    }
+
+    const projects: Project[] = (projectsRes.data as ProjectRow[]).map((row) => ({
+      id: row.id,
+      lifeAreaId: row.life_area_id,
+      goalId: row.goal_id,
+      title: row.title,
+      description: row.description ?? undefined,
+      status: row.status,
+      createdAt: row.created_at ?? new Date().toISOString(),
+    }));
+
+    saveLocalLifeAreas(areas, userId);
+    saveLocalProjects(projects, userId);
+    return { lifeAreas: areas, projects };
+  } catch {
+    return {
+      lifeAreas: loadLocalLifeAreas(userId),
+      projects: loadLocalProjects(userId),
+    };
+  }
+}
+
+export async function insertLifeArea(
+  userId: string | null | undefined,
+  area: LifeArea
+): Promise<void> {
+  const existing = loadLocalLifeAreas(userId);
+  saveLocalLifeAreas([...existing, area], userId);
+
+  if (!userId || !supabase) return;
+
+  try {
+    const { error } = await supabase.from('life_areas').insert({
+      id: area.id,
+      user_id: userId,
+      name: area.name,
+      icon: area.icon,
+      color: area.color,
+      created_at: area.createdAt,
+    });
+    if (error) {
+      console.warn('Could not insert life_area to Supabase:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to insert life_area:', err);
+  }
+}
+
+export async function insertProject(
+  userId: string | null | undefined,
+  project: Project
+): Promise<void> {
+  const existing = loadLocalProjects(userId);
+  saveLocalProjects([...existing, project], userId);
+
+  if (!userId || !supabase) return;
+
+  try {
+    const { error } = await supabase.from('projects').insert({
+      id: project.id,
+      user_id: userId,
+      life_area_id: project.lifeAreaId,
+      goal_id: project.goalId,
+      title: project.title,
+      description: project.description ?? null,
+      status: project.status,
+      created_at: project.createdAt,
+    });
+    if (error) {
+      console.warn('Could not insert project to Supabase:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to insert project:', err);
+  }
+}
+
+export async function updateProjectStatus(
+  userId: string | null | undefined,
+  projectId: string,
+  status: Project['status']
+): Promise<void> {
+  const existing = loadLocalProjects(userId);
+  saveLocalProjects(
+    existing.map((p) => (p.id === projectId ? { ...p, status } : p)),
+    userId
+  );
+
+  if (!userId || !supabase) return;
+
+  try {
+    const { error } = await supabase
+      .from('projects')
+      .update({ status })
+      .eq('user_id', userId)
+      .eq('id', projectId);
+    if (error) {
+      console.warn('Could not update project status:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to update project status:', err);
+  }
+}
+
+export async function deleteProjectById(
+  userId: string | null | undefined,
+  projectId: string
+): Promise<void> {
+  const existing = loadLocalProjects(userId);
+  saveLocalProjects(
+    existing.filter((p) => p.id !== projectId),
+    userId
+  );
+
+  if (!userId || !supabase) return;
+
+  try {
+    const { error } = await supabase
+      .from('projects')
+      .delete()
+      .eq('user_id', userId)
+      .eq('id', projectId);
+    if (error) {
+      console.warn('Could not delete project from Supabase:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to delete project:', err);
+  }
 }

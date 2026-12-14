@@ -1,10 +1,12 @@
 ﻿import { useEffect } from 'react';
 import { TaskComposer } from '../TaskComposer';
-import type { Goal, NewTaskInput } from '../../types/khatwa';
+import type { Goal, LifeArea, NewTaskInput, Project } from '../../types/khatwa';
 
 interface QuickAddModalProps {
   isOpen: boolean;
   goals: Goal[];
+  projects?: Project[];
+  lifeAreas?: LifeArea[];
   onClose: () => void;
   onAddTask: (input: NewTaskInput) => void;
 }
@@ -12,6 +14,8 @@ interface QuickAddModalProps {
 export function QuickAddModal({
   isOpen,
   goals,
+  projects = [],
+  lifeAreas = [],
   onClose,
   onAddTask,
 }: QuickAddModalProps) {
@@ -41,6 +45,8 @@ export function QuickAddModal({
       >
         <TaskComposer
           goals={goals}
+          projects={projects}
+          lifeAreas={lifeAreas}
           defaultToToday={true}
           autoFocus={true}
           onSubmit={(input) => {

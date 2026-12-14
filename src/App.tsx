@@ -5,6 +5,7 @@ import { Sidebar } from './components/layout/Sidebar';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { TodayPage } from './pages/Today/TodayPage';
+import { LifeAreasPage } from './pages/LifeAreas/LifeAreasPage';
 import { RoadmapPage } from './pages/Roadmap/RoadmapPage';
 import { PlanPage } from './pages/Plan/PlanPage';
 import { AIPage } from './pages/AI/AIPage';
@@ -22,15 +23,21 @@ import { supabase } from './services/supabase';
 import {
   computeNextStreak,
   deleteGoalsAndTasks,
+  deleteProjectById,
   deleteTaskById,
   fetchOnboardingCompleted,
+  fetchOrSeedLifeAreasAndProjects,
   fetchUserGoalsAndTasks,
   fetchUserStreak,
   getLocalOnboardingCompleted,
   insertGoal,
+  insertLifeArea,
+  insertProject,
   insertTask,
   loadGuestRoadmap,
   loadGuestStreak,
+  loadLocalLifeAreas,
+  loadLocalProjects,
   markOnboardingCompleted,
   recordDailyStreak,
   replaceRoadmapGoals,
@@ -38,6 +45,7 @@ import {
   saveOnboardingPlan,
   seedStarterGoalsForUser,
   updateGoalStatus,
+  updateProjectStatus,
   updateTaskDayKey,
   updateTasksCompleted,
   updateTasksDayKey,
@@ -46,7 +54,11 @@ import type { RoadmapHorizonDraft } from './services/khatwaAiService';
 import type {
   Goal,
   GoalLevel,
+  LifeArea,
+  LifeAreaColor,
+  LifeAreaIconName,
   NewTaskInput,
+  Project,
   StreakState,
   TabId,
   Task,
@@ -66,6 +78,12 @@ export function App() {
   );
   const [goals, setGoals] = useState<Goal[]>(
     () => loadGuestRoadmap()?.goals ?? INITIAL_GOALS
+  );
+  const [lifeAreas, setLifeAreas] = useState<LifeArea[]>(() =>
+    loadLocalLifeAreas(null)
+  );
+  const [projects, setProjects] = useState<Project[]>(() =>
+    loadLocalProjects(null)
   );
   const [streak, setStreak] = useState<StreakState>(() => loadGuestStreak());
   const [justInTimeLockEnabled, setJustInTimeLockEnabled] = useState(true);
@@ -150,18 +168,28 @@ export function App() {
       fetchUserGoalsAndTasks(userId),
       fetchOnboardingCompleted(userId),
       fetchUserStreak(userId),
+      fetchOrSeedLifeAreasAndProjects(userId),
     ])
-      .then(([{ goals: loadedGoals, tasks: loadedTasks }, onboardingDone, loadedStreak]) => {
-        if (cancelled) return;
+      .then(
+        ([
+          { goals: loadedGoals, tasks: loadedTasks },
+          onboardingDone,
+          loadedStreak,
+          { lifeAreas: loadedAreas, projects: loadedProjects },
+        ]) => {
+          if (cancelled) return;
 
-        const completedLocally = getLocalOnboardingCompleted(userId);
-        const isOnboardingComplete = completedLocally || onboardingDone;
+          const completedLocally = getLocalOnboardingCompleted(userId);
+          const isOnboardingComplete = completedLocally || onboardingDone;
 
-        setStreak(loadedStreak);
-        setGoals(loadedGoals);
-        setTasks(loadedTasks);
-        setShowOnboarding(!isOnboardingComplete);
-      })
+          setStreak(loadedStreak);
+          setGoals(loadedGoals);
+          setTasks(loadedTasks);
+          setLifeAreas(loadedAreas);
+          setProjects(loadedProjects);
+          setShowOnboarding(!isOnboardingComplete);
+        }
+      )
       .catch((err) => {
         if (cancelled) return;
         console.error('Supabase sync error:', err);
@@ -187,6 +215,8 @@ export function App() {
     setIsGuest(true);
     setGoals(savedGuest?.goals ?? INITIAL_GOALS);
     setTasks(savedGuest?.tasks ?? INITIAL_TASKS);
+    setLifeAreas(loadLocalLifeAreas(null));
+    setProjects(loadLocalProjects(null));
     setStreak(loadGuestStreak());
     setUnlockedGoalIds(new Set());
     setShowOnboarding(false);
@@ -382,15 +412,21 @@ export function App() {
   };
 
   const handleAddTask = (input: NewTaskInput) => {
-    const linkedGoal = goals.find((g) => g.id === input.goalId);
+    const linkedProject = input.projectId
+      ? projects.find((p) => p.id === input.projectId)
+      : undefined;
+    const effectiveGoalId = input.goalId || linkedProject?.goalId || '';
+    const linkedGoal = goals.find((g) => g.id === effectiveGoalId);
     const primaryLabel =
       linkedGoal?.shortLabel ??
+      linkedProject?.title ??
       (input.tags && input.tags.length > 0 ? input.tags[0] : 'General');
 
     const newTask: Task = {
       id: crypto.randomUUID(),
       title: input.title,
-      goalId: input.goalId,
+      goalId: effectiveGoalId,
+      projectId: input.projectId,
       tag: linkedGoal ? `${primaryLabel} - Focus` : primaryLabel,
       completed: false,
       isFocus: input.isFocus,
@@ -427,8 +463,9 @@ export function App() {
     title: string;
     shortLabel: string;
     level: GoalLevel;
-    parentId: string;
+    parentId: string | null;
     timeframe: string;
+    lifeAreaId?: string;
   }) => {
     const shouldLock =
       justInTimeLockEnabled &&
@@ -448,8 +485,15 @@ export function App() {
       progress: 0,
       timeframe: input.timeframe,
       status: shouldLock ? 'locked' : 'active',
+      lifeAreaId: input.lifeAreaId,
     };
-    setGoals((prev) => [...prev, newGoal]);
+    setGoals((prev) => {
+      const next = [...prev, newGoal];
+      if (!userId || isGuest) {
+        saveGuestRoadmap(next, tasks);
+      }
+      return next;
+    });
     showToast(
       shouldLock
         ? 'Future goal added and locked until its period starts.'
@@ -462,6 +506,66 @@ export function App() {
         showToast('Failed to save new goal to Supabase.');
       });
     }
+  };
+
+  const handleAddLifeArea = (input: {
+    name: string;
+    icon: LifeAreaIconName;
+    color: LifeAreaColor;
+  }) => {
+    const newArea: LifeArea = {
+      id: crypto.randomUUID(),
+      name: input.name,
+      icon: input.icon,
+      color: input.color,
+      createdAt: new Date().toISOString(),
+    };
+    setLifeAreas((prev) => [...prev, newArea]);
+    showToast(`Life Area "${input.name}" created.`);
+
+    void insertLifeArea(isGuest ? null : userId, newArea);
+  };
+
+  const handleAddProject = (input: {
+    lifeAreaId: string;
+    goalId: string;
+    title: string;
+    description?: string;
+  }) => {
+    const newProject: Project = {
+      id: crypto.randomUUID(),
+      lifeAreaId: input.lifeAreaId,
+      goalId: input.goalId,
+      title: input.title,
+      description: input.description,
+      status: 'active',
+      createdAt: new Date().toISOString(),
+    };
+    setProjects((prev) => [...prev, newProject]);
+    showToast(`Project "${input.title}" created.`);
+
+    void insertProject(isGuest ? null : userId, newProject);
+  };
+
+  const handleToggleProjectStatus = (projectId: string) => {
+    const target = projects.find((p) => p.id === projectId);
+    if (!target) return;
+    const nextStatus: Project['status'] =
+      target.status === 'active' ? 'completed' : 'active';
+
+    setProjects((prev) =>
+      prev.map((p) => (p.id === projectId ? { ...p, status: nextStatus } : p))
+    );
+    void updateProjectStatus(isGuest ? null : userId, projectId, nextStatus);
+  };
+
+  const handleDeleteProject = (projectId: string) => {
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    setTasks((prev) =>
+      prev.map((t) => (t.projectId === projectId ? { ...t, projectId: undefined } : t))
+    );
+    showToast('Project deleted.');
+    void deleteProjectById(isGuest ? null : userId, projectId);
   };
 
   const handleUnlockGoal = (goalId: string) => {
@@ -683,6 +787,8 @@ export function App() {
             <TodayPage
               tasks={tasks}
               goals={calculatedGoals}
+              projects={projects}
+              lifeAreas={lifeAreas}
               streak={streak}
               smartRolloverEnabled={smartRolloverEnabled}
               onToggleTask={handleToggleTask}
@@ -693,6 +799,21 @@ export function App() {
               onAddTask={handleAddTask}
               onOpenQuickAdd={() => setIsQuickAddOpen(true)}
               onNavigateToRoadmap={() => setActiveTab('roadmap')}
+            />
+          )}
+          {activeTab === 'lifeAreas' && (
+            <LifeAreasPage
+              lifeAreas={lifeAreas}
+              goals={calculatedGoals}
+              projects={projects}
+              tasks={tasks}
+              onAddLifeArea={handleAddLifeArea}
+              onAddGoal={handleAddGoal}
+              onAddProject={handleAddProject}
+              onToggleProjectStatus={handleToggleProjectStatus}
+              onDeleteProject={handleDeleteProject}
+              onAddTask={handleAddTask}
+              onToggleTask={handleToggleTask}
             />
           )}
           {activeTab === 'roadmap' && (
@@ -764,6 +885,8 @@ export function App() {
       <QuickAddModal
         isOpen={isQuickAddOpen}
         goals={calculatedGoals.filter((g) => g.status === 'active')}
+        projects={projects}
+        lifeAreas={lifeAreas}
         onClose={() => setIsQuickAddOpen(false)}
         onAddTask={handleAddTask}
       />

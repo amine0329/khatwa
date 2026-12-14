@@ -1,4 +1,13 @@
-﻿import { CalendarCheck, Map, Calendar, Sparkles, Plus, LogOut, User } from 'lucide-react';
+﻿import {
+  CalendarCheck,
+  Map,
+  Calendar,
+  Sparkles,
+  Plus,
+  LogOut,
+  User,
+  Layers,
+} from 'lucide-react';
 import { KhatwaLogo } from '../ui/KhatwaLogo';
 import type { TabId } from '../../types/khatwa';
 
@@ -13,6 +22,7 @@ interface SidebarProps {
 
 const NAV_ITEMS: { id: TabId; label: string; shortLabel: string; icon: typeof CalendarCheck }[] = [
   { id: 'today', label: 'Today', shortLabel: 'Today', icon: CalendarCheck },
+  { id: 'lifeAreas', label: 'Life Areas', shortLabel: 'Areas', icon: Layers },
   { id: 'roadmap', label: 'Roadmap', shortLabel: 'Roadmap', icon: Map },
   { id: 'plan', label: 'Plan', shortLabel: 'Plan', icon: Calendar },
   { id: 'ai', label: 'Khatwa AI', shortLabel: 'AI', icon: Sparkles },
