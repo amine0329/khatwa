@@ -2,6 +2,8 @@
 import type { Session } from '@supabase/supabase-js';
 import { Download, X } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
+import { AmbientBackground } from './components/layout/AmbientBackground';
+import { ThemeToggle } from './components/ui/ThemeToggle';
 import { QuickAddModal } from './components/ui/QuickAddModal';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { TodayPage } from './pages/Today/TodayPage';
@@ -19,6 +21,7 @@ import {
   unlockGoalEarly,
 } from './features/planning/justInTimeEngine';
 import { usePwaInstall } from './hooks/usePwaInstall';
+import { useTheme } from './hooks/useTheme';
 import { INITIAL_GOALS, INITIAL_TASKS } from './utils/mockData';
 import { supabase } from './services/supabase';
 import {
@@ -71,6 +74,7 @@ import type {
 } from './types/khatwa';
 
 export function App() {
+  const { theme, toggleTheme } = useTheme();
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(() => Boolean(supabase));
   const [isGuest, setIsGuest] = useState(false);
@@ -807,18 +811,25 @@ export function App() {
   }
 
   return (
-    <div className="flex min-h-screen bg-slate-50/70 text-slate-900">
-      <Sidebar
-        activeTab={activeTab}
-        userName={displayName}
-        userSubtitle={displaySubtitle}
-        onSelectTab={setActiveTab}
-        onOpenQuickAdd={() => setIsQuickAddOpen(true)}
-        onSignOut={handleSignOut}
-      />
+    <div className="relative min-h-screen md:h-screen md:overflow-hidden text-slate-900">
+      <AmbientBackground />
+      <div className="relative z-10 flex min-h-screen md:h-full">
+        <Sidebar
+          activeTab={activeTab}
+          userName={displayName}
+          userSubtitle={displaySubtitle}
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSelectTab={setActiveTab}
+          onOpenQuickAdd={() => setIsQuickAddOpen(true)}
+          onSignOut={handleSignOut}
+        />
 
-      <main className="flex-1 p-5 pb-24 md:p-8">
-        <div className="mx-auto max-w-3xl">
+        <main className="flex-1 min-w-0 md:h-full overflow-y-auto p-5 pb-24 md:p-8">
+          <div className="mx-auto max-w-3xl">
+            <div className="mb-4 flex items-center justify-end">
+              <ThemeToggle theme={theme} onToggle={toggleTheme} variant="pill" />
+            </div>
           {canInstall && !bannerDismissed && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950 shadow-2xs">
               <div className="flex items-center gap-2.5">
@@ -970,6 +981,7 @@ export function App() {
         onClose={() => setIsQuickAddOpen(false)}
         onAddTask={handleAddTask}
       />
+      </div>
     </div>
   );
 }
