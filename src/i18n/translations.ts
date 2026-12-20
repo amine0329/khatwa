@@ -104,6 +104,8 @@ const en = {
   'roadmap.empty.body':
     'Start with a 5-year vision, then break it into yearly, monthly, and weekly goals. Each level feeds progress up to the next.',
   'roadmap.empty.cta': 'Create your first goal',
+  'roadmap.collapseGoal': 'Collapse sub-goals',
+  'roadmap.expandGoal': 'Expand sub-goals',
   'plan.title': 'Plan',
   'plan.subtitle': 'Break your goals into daily steps.',
   'plan.splitMonth': 'Split Month → Weeks',
@@ -402,6 +404,8 @@ const fr: Dictionary = {
   'roadmap.empty.body':
     'Commencez par une vision à 5 ans, puis découpez-la en objectifs annuels, mensuels et hebdomadaires. Chaque niveau fait avancer le suivant.',
   'roadmap.empty.cta': 'Créer mon premier objectif',
+  'roadmap.collapseGoal': 'Réduire les sous-objectifs',
+  'roadmap.expandGoal': 'Développer les sous-objectifs',
   'plan.title': 'Planning',
   'plan.subtitle': 'Découpez vos objectifs en étapes quotidiennes.',
   'plan.splitMonth': 'Découper le mois → semaines',
@@ -700,6 +704,8 @@ const ar: Dictionary = {
   'roadmap.empty.body':
     'ابدأ برؤية لخمس سنوات، ثم قسّمها إلى أهداف سنوية وشهرية وأسبوعية. كل مستوى يغذّي تقدّم المستوى الذي يليه.',
   'roadmap.empty.cta': 'أنشئ هدفك الأول',
+  'roadmap.collapseGoal': 'طي الأهداف الفرعية',
+  'roadmap.expandGoal': 'توسيع الأهداف الفرعية',
   'plan.title': 'الخطة',
   'plan.subtitle': 'قسّم أهدافك إلى خطوات يومية.',
   'plan.splitMonth': 'تقسيم الشهر ← أسابيع',

@@ -101,6 +101,7 @@ export function RoadmapPage({
 }: RoadmapPageProps) {
   const { t } = useI18n();
   const [view, setView] = useState<'roadmap' | 'plan'>(initialView);
+  const [collapsedGoalIds, setCollapsedGoalIds] = useState<Set<string>>(() => new Set());
   const [lockedNoticeGoal, setLockedNoticeGoal] = useState<{
     id: string;
     title: string;
@@ -128,6 +129,52 @@ export function RoadmapPage({
     : (parentOptions[0]?.id ?? '');
 
   const orderedGoals = useMemo(() => orderGoalsTree(goals), [goals]);
+
+  const { goalById, childIdsByParent } = useMemo(() => {
+    const byId = new Map<string, Goal>();
+    for (const goal of goals) {
+      byId.set(goal.id, goal);
+    }
+
+    const childrenMap = new Map<string, string[]>();
+    for (const goal of goals) {
+      if (goal.parentId && byId.has(goal.parentId)) {
+        const list = childrenMap.get(goal.parentId) ?? [];
+        list.push(goal.id);
+        childrenMap.set(goal.parentId, list);
+      }
+    }
+
+    return { goalById: byId, childIdsByParent: childrenMap };
+  }, [goals]);
+
+  const isGoalHidden = (goal: Goal): boolean => {
+    const visited = new Set<string>([goal.id]);
+    let currentParentId = goal.parentId;
+    while (currentParentId && goalById.has(currentParentId)) {
+      if (collapsedGoalIds.has(currentParentId)) {
+        return true;
+      }
+      if (visited.has(currentParentId)) {
+        break;
+      }
+      visited.add(currentParentId);
+      currentParentId = goalById.get(currentParentId)?.parentId ?? null;
+    }
+    return false;
+  };
+
+  const toggleGoalCollapse = (goalId: string) => {
+    setCollapsedGoalIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(goalId)) {
+        next.delete(goalId);
+      } else {
+        next.add(goalId);
+      }
+      return next;
+    });
+  };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -418,9 +465,13 @@ export function RoadmapPage({
       ) : (
       <div className="relative space-y-3 border-s-2 border-slate-200/80 ps-4">
         {orderedGoals.map((goal) => {
+          if (isGoalHidden(goal)) return null;
+
           const isLocked = goal.status === 'locked';
           const isCurrentFocus = goal.level === 'monthly' || goal.level === 'weekly';
           const isDeletable = goal.parentId !== null;
+          const hasChildren = (childIdsByParent.get(goal.id)?.length ?? 0) > 0;
+          const isCollapsed = collapsedGoalIds.has(goal.id);
 
           return (
             <div key={goal.id} className={INDENT_BY_LEVEL[goal.level]}>
@@ -474,9 +525,22 @@ export function RoadmapPage({
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       )}
-                      <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600">
-                        <ChevronDown className="h-4 w-4" />
-                      </span>
+                      {hasChildren && (
+                        <button
+                          type="button"
+                          onClick={() => toggleGoalCollapse(goal.id)}
+                          aria-expanded={!isCollapsed}
+                          aria-label={isCollapsed ? t('roadmap.expandGoal') : t('roadmap.collapseGoal')}
+                          title={isCollapsed ? t('roadmap.expandGoal') : t('roadmap.collapseGoal')}
+                          className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-600 transition hover:bg-indigo-100 hover:text-indigo-700 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/30 dark:hover:text-white cursor-pointer"
+                        >
+                          <ChevronDown
+                            className={`h-4 w-4 transition-transform duration-200 ${
+                              isCollapsed ? '-rotate-90 rtl:rotate-90' : ''
+                            }`}
+                          />
+                        </button>
+                      )}
                     </div>
                   </div>
 

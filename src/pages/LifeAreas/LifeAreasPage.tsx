@@ -93,9 +93,7 @@ export function LifeAreasPage({
   onToggleTask,
 }: LifeAreasPageProps) {
   const { t } = useI18n();
-  const [expandedAreaId, setExpandedAreaId] = useState<string | null>(
-    lifeAreas[0]?.id ?? null
-  );
+  const [expandedAreaId, setExpandedAreaId] = useState<string | null>(null);
 
   // "+ New Life Area" modal state
   const [isNewAreaOpen, setIsNewAreaOpen] = useState(false);
