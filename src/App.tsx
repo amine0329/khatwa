@@ -919,6 +919,7 @@ export function App() {
               goalLogs={goalLogs}
               tasks={tasks}
               lifeAreas={lifeAreas}
+              streak={streak}
               onLogGoalMetric={handleLogGoalMetric}
               onAddMetricGoal={handleAddGoal}
             />

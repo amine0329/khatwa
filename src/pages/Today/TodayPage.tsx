@@ -378,7 +378,7 @@ export function TodayPage({
             <div className="flex items-center gap-2">
               <CornerUpRight className="h-4 w-4 shrink-0 text-indigo-600" />
               <span>
-                <strong>Smart Rollover:</strong> {incompleteTodayTasks.length} unfinished{' '}
+                {incompleteTodayTasks.length} unfinished{' '}
                 {incompleteTodayTasks.length === 1 ? 'task' : 'tasks'} remaining today.
               </span>
             </div>
@@ -389,7 +389,7 @@ export function TodayPage({
               }
               className="rounded-lg bg-white px-3 py-1.5 font-semibold text-indigo-600 border border-indigo-200 transition hover:bg-indigo-50 cursor-pointer"
             >
-              Rollover to Tomorrow
+              Rollover
             </button>
           </div>
         )}

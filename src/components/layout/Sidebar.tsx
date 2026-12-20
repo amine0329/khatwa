@@ -45,7 +45,7 @@ function getInitials(name: string): string {
 export function Sidebar({
   activeTab,
   userName = 'Amine',
-  userSubtitle = '12-Day Streak',
+  userSubtitle = '0-Day Streak',
   theme,
   onToggleTheme,
   onSelectTab,

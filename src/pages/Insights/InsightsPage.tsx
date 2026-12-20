@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDot,
+  Flame,
   Plus,
   Repeat,
   Target,
@@ -21,6 +22,7 @@ import type {
   GoalLevel,
   GoalLog,
   LifeArea,
+  StreakState,
   Task,
   TaskRecurrence,
 } from '../../types/khatwa';
@@ -32,6 +34,7 @@ interface InsightsPageProps {
   goalLogs: GoalLog[];
   tasks: Task[];
   lifeAreas: LifeArea[];
+  streak?: StreakState;
   onLogGoalMetric: (input: {
     goalId: string;
     nextTotalValue: number;
@@ -365,6 +368,7 @@ export function InsightsPage({
   goalLogs,
   tasks,
   lifeAreas,
+  streak = { currentStreak: 0, longestStreak: 0, lastActiveDate: null },
   onLogGoalMetric,
   onAddMetricGoal,
 }: InsightsPageProps) {
@@ -512,14 +516,23 @@ export function InsightsPage({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAddModalOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
-        >
-          <Plus className="h-3.5 w-3.5" />
-          <span>Add Metric Goal</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+            <Flame className="h-3.5 w-3.5 text-emerald-600" />
+            <span>
+              {streak.currentStreak}-Day Streak · Longest: {streak.longestStreak}d
+            </span>
+          </span>
+
+          <button
+            type="button"
+            onClick={() => setIsAddModalOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Metric Goal</span>
+          </button>
+        </div>
       </header>
 
       {/* Global Timeframe Toolbar */}
