@@ -13,7 +13,6 @@ import { OnboardingWizard } from './components/OnboardingWizard';
 import { TodayPage } from './pages/Today/TodayPage';
 import { LifeAreasPage } from './pages/LifeAreas/LifeAreasPage';
 import { RoadmapPage } from './pages/Roadmap/RoadmapPage';
-import { PlanPage } from './pages/Plan/PlanPage';
 import { InsightsPage } from './pages/Insights/InsightsPage';
 import { AIPage } from './pages/AI/AIPage';
 import { AccountPage } from './pages/Account/AccountPage';
@@ -1074,15 +1073,10 @@ export function App() {
           {activeTab === 'roadmap' && (
             <RoadmapPage
               goals={calculatedGoals}
+              tasks={tasks}
               onAddGoal={handleAddGoal}
               onDeleteGoal={handleDeleteGoal}
               onUnlockGoal={handleUnlockGoal}
-            />
-          )}
-          {activeTab === 'plan' && (
-            <PlanPage
-              goals={calculatedGoals}
-              tasks={tasks}
               onOpenQuickAdd={() => setIsQuickAddOpen(true)}
               onAutoSplit={handleAutoSplit}
             />

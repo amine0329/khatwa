@@ -2,7 +2,6 @@
   | 'today'
   | 'lifeAreas'
   | 'roadmap'
-  | 'plan'
   | 'insights'
   | 'ai'
   | 'account'

@@ -262,6 +262,30 @@ const en = {
   'toast.focusDone': 'Focus session complete: {title}',
   'toast.backupImported': 'Imported {goals} goals and {tasks} tasks.',
   'toast.guestReset': 'Local guest data has been reset.',
+
+  // search & filters
+  'filters.searchPlaceholder': 'Search tasks, notes, or goals...',
+  'filters.clearSearch': 'Clear search',
+  'filters.toggle': 'Filters',
+  'filters.status': 'Status',
+  'filters.status.all': 'All',
+  'filters.status.active': 'Active',
+  'filters.status.completed': 'Completed',
+  'filters.priority': 'Priority',
+  'filters.priority.all': 'All priorities',
+  'filters.priority.high': 'High',
+  'filters.priority.medium': 'Medium',
+  'filters.priority.low': 'Low',
+  'filters.goal': 'Goal',
+  'filters.goal.all': 'All goals',
+  'filters.project': 'Project',
+  'filters.project.all': 'All projects',
+  'filters.lifeArea': 'Life Area',
+  'filters.lifeArea.all': 'All areas',
+  'filters.clear': 'Clear filters',
+  'filters.matching': '{shown} of {total}',
+  'filters.noMatch.title': 'No tasks match your filters',
+  'filters.noMatch.body': 'Try adjusting your search or clearing active filters to see your tasks.',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -508,6 +532,30 @@ const fr: Dictionary = {
   'toast.focusDone': 'Session de focus terminée : {title}',
   'toast.backupImported': '{goals} objectifs et {tasks} tâches importés.',
   'toast.guestReset': 'Les données invité locales ont été réinitialisées.',
+
+  // search & filters
+  'filters.searchPlaceholder': 'Rechercher tâches, notes ou objectifs...',
+  'filters.clearSearch': 'Effacer la recherche',
+  'filters.toggle': 'Filtres',
+  'filters.status': 'Statut',
+  'filters.status.all': 'Toutes',
+  'filters.status.active': 'Actives',
+  'filters.status.completed': 'Terminées',
+  'filters.priority': 'Priorité',
+  'filters.priority.all': 'Toutes priorités',
+  'filters.priority.high': 'Haute',
+  'filters.priority.medium': 'Moyenne',
+  'filters.priority.low': 'Basse',
+  'filters.goal': 'Objectif',
+  'filters.goal.all': 'Tous les objectifs',
+  'filters.project': 'Projet',
+  'filters.project.all': 'Tous les projets',
+  'filters.lifeArea': 'Domaine',
+  'filters.lifeArea.all': 'Tous les domaines',
+  'filters.clear': 'Réinitialiser',
+  'filters.matching': '{shown} sur {total}',
+  'filters.noMatch.title': 'Aucune tâche ne correspond aux filtres',
+  'filters.noMatch.body': 'Essayez de modifier votre recherche ou de réinitialiser les filtres actifs.',
 };
 
 const ar: Dictionary = {
@@ -763,6 +811,30 @@ const ar: Dictionary = {
   'toast.focusDone': 'اكتملت جلسة التركيز: {title}',
   'toast.backupImported': 'تم استيراد {goals} هدفًا و{tasks} مهمة.',
   'toast.guestReset': 'تمت إعادة ضبط بيانات الضيف المحلية.',
+
+  // search & filters
+  'filters.searchPlaceholder': 'ابحث في المهام أو الملاحظات أو الأهداف...',
+  'filters.clearSearch': 'مسح البحث',
+  'filters.toggle': 'تصفية',
+  'filters.status': 'الحالة',
+  'filters.status.all': 'الكل',
+  'filters.status.active': 'النشطة',
+  'filters.status.completed': 'المكتملة',
+  'filters.priority': 'الأولوية',
+  'filters.priority.all': 'كل الأولويات',
+  'filters.priority.high': 'عالية',
+  'filters.priority.medium': 'متوسطة',
+  'filters.priority.low': 'منخفضة',
+  'filters.goal': 'الهدف',
+  'filters.goal.all': 'كل الأهداف',
+  'filters.project': 'المشروع',
+  'filters.project.all': 'كل المشاريع',
+  'filters.lifeArea': 'المجال',
+  'filters.lifeArea.all': 'كل المجالات',
+  'filters.clear': 'مسح الفلاتر',
+  'filters.matching': '{shown} من {total}',
+  'filters.noMatch.title': 'لا توجد مهام تطابق الفلاتر',
+  'filters.noMatch.body': 'جرّب تعديل نص البحث أو مسح الفلاتر النشطة لعرض مهامك.',
 };
 
 export const translations: Record<Lang, Dictionary> = { en, fr, ar };

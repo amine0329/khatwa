@@ -1,7 +1,6 @@
 ﻿import {
   CalendarCheck,
   Map,
-  Calendar,
   Sparkles,
   Plus,
   LogOut,
@@ -31,7 +30,6 @@ const NAV_ITEMS: { id: TabId; labelKey: BaseKey; shortKey: BaseKey; icon: typeof
   { id: 'today', labelKey: 'nav.today', shortKey: 'nav.short.today', icon: CalendarCheck },
   { id: 'lifeAreas', labelKey: 'nav.lifeAreas', shortKey: 'nav.short.lifeAreas', icon: Layers },
   { id: 'roadmap', labelKey: 'nav.roadmap', shortKey: 'nav.short.roadmap', icon: Map },
-  { id: 'plan', labelKey: 'nav.plan', shortKey: 'nav.short.plan', icon: Calendar },
   { id: 'insights', labelKey: 'nav.insights', shortKey: 'nav.short.insights', icon: BarChart3 },
   { id: 'ai', labelKey: 'nav.ai', shortKey: 'nav.short.ai', icon: Sparkles },
 ];

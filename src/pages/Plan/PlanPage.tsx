@@ -1,6 +1,12 @@
 ﻿import { useState } from 'react';
-import { Calendar, Plus, Sparkles, Lock } from 'lucide-react';
+import { Calendar, Plus, Sparkles, Lock, Search, X } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
+import {
+  TaskFilterBar,
+  INITIAL_TASK_FILTERS,
+  filterTasks,
+  type TaskFilterState,
+} from '../../components/ui/TaskFilterBar';
 import { useI18n } from '../../i18n/useI18n';
 import type { Goal, Task } from '../../types/khatwa';
 
@@ -9,6 +15,7 @@ interface PlanPageProps {
   tasks: Task[];
   onOpenQuickAdd: () => void;
   onAutoSplit: () => void;
+  embedded?: boolean;
 }
 
 const DAYS: { key: Task['dayKey']; label: string; date: string; isToday?: boolean }[] = [
@@ -19,19 +26,29 @@ const DAYS: { key: Task['dayKey']; label: string; date: string; isToday?: boolea
   { key: 'fri', label: 'Fri', date: 'Dec 11' },
 ];
 
-export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPageProps) {
+export function PlanPage({
+  goals,
+  tasks,
+  onOpenQuickAdd,
+  onAutoSplit,
+  embedded = false,
+}: PlanPageProps) {
   const { t } = useI18n();
   const [splitMode, setSplitMode] = useState<'month' | 'week'>('week');
+  const [filters, setFilters] = useState<TaskFilterState>(INITIAL_TASK_FILTERS);
   const activeWeekGoal = goals.find((g) => g.level === 'weekly' && g.status === 'active');
   const activeMonthGoal = goals.find((g) => g.level === 'monthly' && g.status === 'active');
   const weeklyGoals = goals.filter((g) => g.level === 'weekly');
+  const filteredTasks = filterTasks(tasks, filters, { goals });
 
   return (
     <div className="space-y-6">
-      <header>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t('plan.title')}</h1>
-        <p className="mt-1 text-sm text-slate-500">{t('plan.subtitle')}</p>
-      </header>
+      {!embedded && (
+        <header>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t('plan.title')}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t('plan.subtitle')}</p>
+        </header>
+      )}
 
       {goals.length === 0 && tasks.length === 0 && (
         <EmptyState
@@ -103,9 +120,32 @@ export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPage
               </span>
             </div>
 
+            {tasks.length > 0 && (
+              <TaskFilterBar
+                filters={filters}
+                onChange={setFilters}
+                totalCount={tasks.length}
+                filteredCount={filteredTasks.length}
+                goals={goals}
+                compact
+              />
+            )}
+
+            {tasks.length > 0 && filteredTasks.length === 0 ? (
+              <EmptyState
+                icon={Search}
+                title={t('filters.noMatch.title')}
+                description={t('filters.noMatch.body')}
+                primaryAction={{
+                  label: t('filters.clear'),
+                  icon: X,
+                  onClick: () => setFilters(INITIAL_TASK_FILTERS),
+                }}
+              />
+            ) : (
             <div className="space-y-3">
               {DAYS.map((day) => {
-                const dayTasks = tasks.filter((t) => t.dayKey === day.key);
+                const dayTasks = filteredTasks.filter((t) => t.dayKey === day.key);
                 return (
                   <div
                     key={day.key}
@@ -143,7 +183,9 @@ export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPage
                       {dayTasks.map((task) => (
                         <span
                           key={task.id}
-                          className="rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700"
+                          className={`rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 ${
+                            task.completed ? 'line-through opacity-60' : ''
+                          }`}
                         >
                           {task.title}
                         </span>
@@ -153,6 +195,7 @@ export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPage
                 );
               })}
             </div>
+            )}
           </section>
         </>
       ) : (

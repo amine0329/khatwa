@@ -14,9 +14,17 @@ import {
   FolderKanban,
   Repeat,
   Bell,
+  Search,
+  X,
 } from 'lucide-react';
 import { TaskComposer } from '../../components/TaskComposer';
 import { EmptyState } from '../../components/ui/EmptyState';
+import {
+  TaskFilterBar,
+  INITIAL_TASK_FILTERS,
+  filterTasks,
+  type TaskFilterState,
+} from '../../components/ui/TaskFilterBar';
 import { useI18n } from '../../i18n/useI18n';
 import {
   formatDurationMinutes,
@@ -71,9 +79,11 @@ export function TodayPage({
 }: TodayPageProps) {
   const { t } = useI18n();
   const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [filters, setFilters] = useState<TaskFilterState>(INITIAL_TASK_FILTERS);
   const activeHorizons = goals.filter((g) => g.status === 'active').slice(0, 4);
   const todayTasks = tasks.filter((t) => t.dayKey === 'tue');
   const incompleteTodayTasks = todayTasks.filter((t) => !t.completed);
+  const filteredTodayTasks = filterTasks(todayTasks, filters, { goals, projects });
   const isDayComplete =
     todayTasks.length > 0 && todayTasks.every((t) => t.completed);
 
@@ -237,6 +247,19 @@ export function TodayPage({
           </div>
         )}
 
+        {todayTasks.length > 0 && (
+          <TaskFilterBar
+            filters={filters}
+            onChange={setFilters}
+            totalCount={todayTasks.length}
+            filteredCount={filteredTodayTasks.length}
+            goals={goals}
+            projects={projects}
+            lifeAreas={lifeAreas}
+            compact
+          />
+        )}
+
         <div className="space-y-2.5">
           {todayTasks.length === 0 && !isComposerOpen && (
             <EmptyState
@@ -250,7 +273,19 @@ export function TodayPage({
               }}
             />
           )}
-          {todayTasks.map((task) => {
+          {todayTasks.length > 0 && filteredTodayTasks.length === 0 && (
+            <EmptyState
+              icon={Search}
+              title={t('filters.noMatch.title')}
+              description={t('filters.noMatch.body')}
+              primaryAction={{
+                label: t('filters.clear'),
+                icon: X,
+                onClick: () => setFilters(INITIAL_TASK_FILTERS),
+              }}
+            />
+          )}
+          {filteredTodayTasks.map((task) => {
             const hasPriority = task.priority && task.priority !== 'none';
             const priorityMeta = getPriorityMeta(task.priority);
             const linkedProject = task.projectId

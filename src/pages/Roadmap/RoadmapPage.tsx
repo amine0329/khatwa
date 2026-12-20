@@ -1,8 +1,9 @@
 ﻿import { useMemo, useState } from 'react';
-import { ChevronDown, Lock, Info, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Calendar, ChevronDown, Lock, Info, Map as MapIcon, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
+import { PlanPage } from '../Plan/PlanPage';
 import { useI18n } from '../../i18n/useI18n';
-import type { Goal, GoalLevel } from '../../types/khatwa';
+import type { Goal, GoalLevel, Task } from '../../types/khatwa';
 
 interface NewGoalInput {
   title: string;
@@ -18,9 +19,13 @@ interface NewGoalInput {
 
 interface RoadmapPageProps {
   goals: Goal[];
+  tasks: Task[];
   onAddGoal: (input: NewGoalInput) => void;
   onDeleteGoal: (goalId: string) => void;
   onUnlockGoal: (goalId: string) => void;
+  onOpenQuickAdd: () => void;
+  onAutoSplit: () => void;
+  initialView?: 'roadmap' | 'plan';
 }
 
 const INDENT_BY_LEVEL: Record<Goal['level'], string> = {
@@ -86,11 +91,16 @@ function orderGoalsTree(goals: Goal[]): Goal[] {
 
 export function RoadmapPage({
   goals,
+  tasks,
   onAddGoal,
   onDeleteGoal,
   onUnlockGoal,
+  onOpenQuickAdd,
+  onAutoSplit,
+  initialView = 'roadmap',
 }: RoadmapPageProps) {
   const { t } = useI18n();
+  const [view, setView] = useState<'roadmap' | 'plan'>(initialView);
   const [lockedNoticeGoal, setLockedNoticeGoal] = useState<{
     id: string;
     title: string;
@@ -154,19 +164,69 @@ export function RoadmapPage({
     <div className="space-y-7">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Roadmap</h1>
-          <p className="mt-1 text-sm text-slate-500">See how your goals fit together.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t('roadmap.title')}</h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {view === 'roadmap' ? t('roadmap.subtitle') : t('plan.subtitle')}
+          </p>
         </div>
 
+        {view === 'roadmap' && (
+          <button
+            type="button"
+            onClick={() => setIsFormOpen((prev) => !prev)}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>{t('roadmap.newGoal')}</span>
+          </button>
+        )}
+      </header>
+
+      <div
+        role="tablist"
+        aria-label={t('roadmap.title')}
+        className="inline-flex rounded-2xl border border-slate-200/90 bg-white/75 p-1 backdrop-blur-md shadow-2xs dark:border-white/10 dark:bg-[#141220]/75"
+      >
         <button
           type="button"
-          onClick={() => setIsFormOpen((prev) => !prev)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+          role="tab"
+          aria-selected={view === 'roadmap'}
+          onClick={() => setView('roadmap')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+            view === 'roadmap'
+              ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 shadow-2xs dark:bg-violet-500/20 dark:text-violet-100 dark:ring-violet-400/40'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
         >
-          <Plus className="h-3.5 w-3.5" />
-          <span>New Goal</span>
+          <MapIcon className="h-3.5 w-3.5" />
+          <span>{t('nav.roadmap')}</span>
         </button>
-      </header>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === 'plan'}
+          onClick={() => setView('plan')}
+          className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-semibold transition cursor-pointer ${
+            view === 'plan'
+              ? 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200 shadow-2xs dark:bg-violet-500/20 dark:text-violet-100 dark:ring-violet-400/40'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+          }`}
+        >
+          <Calendar className="h-3.5 w-3.5" />
+          <span>{t('nav.plan')}</span>
+        </button>
+      </div>
+
+      {view === 'plan' ? (
+        <PlanPage
+          embedded
+          goals={goals}
+          tasks={tasks}
+          onOpenQuickAdd={onOpenQuickAdd}
+          onAutoSplit={onAutoSplit}
+        />
+      ) : (
+        <>
 
       {isFormOpen && (
         <form
@@ -435,6 +495,8 @@ export function RoadmapPage({
           );
         })}
       </div>
+      )}
+        </>
       )}
     </div>
   );
