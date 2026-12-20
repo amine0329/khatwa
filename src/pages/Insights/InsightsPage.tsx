@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
+import { WeeklyReviewCard } from '../../components/insights/WeeklyReviewCard';
 import {
   LIFE_AREA_COLOR_CLASSES,
   LIFE_AREA_ICONS,
@@ -538,6 +539,9 @@ export function InsightsPage({
           </button>
         </div>
       </header>
+
+      {/* Deterministic Weekly Review Card */}
+      <WeeklyReviewCard tasks={tasks} goals={goals} lifeAreas={lifeAreas} />
 
       {/* Global Timeframe Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-2xs">

@@ -286,6 +286,29 @@ const en = {
   'filters.matching': '{shown} of {total}',
   'filters.noMatch.title': 'No tasks match your filters',
   'filters.noMatch.body': 'Try adjusting your search or clearing active filters to see your tasks.',
+
+  // weekly review
+  'insights.weeklyReview.title': 'Weekly Review',
+  'insights.weeklyReview.subtitle': 'Deterministic snapshot of your week so far.',
+  'insights.weeklyReview.reviewToday': 'Review day is today',
+  'insights.weeklyReview.nextReview': 'Next review: {date}',
+  'insights.weeklyReview.completionRate': 'Completion Rate',
+  'insights.weeklyReview.tasksDone': 'Tasks Done',
+  'insights.weeklyReview.remaining_one': '{count} remaining',
+  'insights.weeklyReview.remaining_other': '{count} remaining',
+  'insights.weeklyReview.topArea': 'Top Life Area',
+  'insights.weeklyReview.focusedTime': 'Focused / Planned',
+  'insights.weeklyReview.goalPace': 'Weekly Goal Pace',
+  'insights.weeklyReview.minutesValue': '{done} / {planned} min',
+  'insights.weeklyReview.copy': 'Copy Summary',
+  'insights.weeklyReview.copied': 'Copied',
+  'insights.weeklyReview.emptyTitle': 'No weekly activity yet',
+  'insights.weeklyReview.emptyBody': 'Add tasks or weekly goals to unlock your deterministic weekly review.',
+  'insights.weeklyReview.summaryHeader': 'Khatwa Weekly Review',
+  'insights.weeklyReview.summaryCompletion': 'Completion: {rate}% ({done}/{total} tasks, {remaining} remaining)',
+  'insights.weeklyReview.summaryTopArea': 'Top Life Area: {name}',
+  'insights.weeklyReview.summaryTime': 'Time: {done} / {planned} min',
+  'insights.weeklyReview.summaryGoalPace': 'Weekly Goal Pace: {pace}%',
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -556,6 +579,29 @@ const fr: Dictionary = {
   'filters.matching': '{shown} sur {total}',
   'filters.noMatch.title': 'Aucune tâche ne correspond aux filtres',
   'filters.noMatch.body': 'Essayez de modifier votre recherche ou de réinitialiser les filtres actifs.',
+
+  // weekly review
+  'insights.weeklyReview.title': 'Bilan hebdomadaire',
+  'insights.weeklyReview.subtitle': 'Aperçu fidèle de votre semaine jusqu’ici.',
+  'insights.weeklyReview.reviewToday': 'Jour de bilan aujourd’hui',
+  'insights.weeklyReview.nextReview': 'Prochain bilan : {date}',
+  'insights.weeklyReview.completionRate': 'Taux d’achèvement',
+  'insights.weeklyReview.tasksDone': 'Tâches terminées',
+  'insights.weeklyReview.remaining_one': '{count} restante',
+  'insights.weeklyReview.remaining_other': '{count} restantes',
+  'insights.weeklyReview.topArea': 'Domaine principal',
+  'insights.weeklyReview.focusedTime': 'Réalisé / Planifié',
+  'insights.weeklyReview.goalPace': 'Rythme hebdo',
+  'insights.weeklyReview.minutesValue': '{done} / {planned} min',
+  'insights.weeklyReview.copy': 'Copier le bilan',
+  'insights.weeklyReview.copied': 'Copié',
+  'insights.weeklyReview.emptyTitle': 'Aucune activité cette semaine',
+  'insights.weeklyReview.emptyBody': 'Ajoutez des tâches ou objectifs hebdomadaires pour afficher votre bilan.',
+  'insights.weeklyReview.summaryHeader': 'Bilan hebdomadaire Khatwa',
+  'insights.weeklyReview.summaryCompletion': 'Achèvement : {rate}% ({done}/{total} tâches, {remaining} restantes)',
+  'insights.weeklyReview.summaryTopArea': 'Domaine principal : {name}',
+  'insights.weeklyReview.summaryTime': 'Temps : {done} / {planned} min',
+  'insights.weeklyReview.summaryGoalPace': 'Rythme des objectifs hebdo : {pace}%',
 };
 
 const ar: Dictionary = {
@@ -835,6 +881,29 @@ const ar: Dictionary = {
   'filters.matching': '{shown} من {total}',
   'filters.noMatch.title': 'لا توجد مهام تطابق الفلاتر',
   'filters.noMatch.body': 'جرّب تعديل نص البحث أو مسح الفلاتر النشطة لعرض مهامك.',
+
+  // weekly review
+  'insights.weeklyReview.title': 'المراجعة الأسبوعية',
+  'insights.weeklyReview.subtitle': 'ملخص دقيق لأدائك هذا الأسبوع حتى الآن.',
+  'insights.weeklyReview.reviewToday': 'يوم المراجعة اليوم',
+  'insights.weeklyReview.nextReview': 'المراجعة القادمة: {date}',
+  'insights.weeklyReview.completionRate': 'نسبة الإنجاز',
+  'insights.weeklyReview.tasksDone': 'المهام المنجزة',
+  'insights.weeklyReview.remaining_one': 'متبقية {count}',
+  'insights.weeklyReview.remaining_other': 'متبقية {count}',
+  'insights.weeklyReview.topArea': 'أبرز مجال حياة',
+  'insights.weeklyReview.focusedTime': 'المنجز / المخطط',
+  'insights.weeklyReview.goalPace': 'وتيرة أهداف الأسبوع',
+  'insights.weeklyReview.minutesValue': '{done} / {planned} د',
+  'insights.weeklyReview.copy': 'نسخ الملخص',
+  'insights.weeklyReview.copied': 'تم النسخ',
+  'insights.weeklyReview.emptyTitle': 'لا يوجد نشاط أسبوعي بعد',
+  'insights.weeklyReview.emptyBody': 'أضف مهاماً أو أهدافاً أسبوعية لعرض ملخص مراجعتك الأسبوعية.',
+  'insights.weeklyReview.summaryHeader': 'المراجعة الأسبوعية — خطوة',
+  'insights.weeklyReview.summaryCompletion': 'الإنجاز: {rate}% ({done}/{total} مهام، المتبقي {remaining})',
+  'insights.weeklyReview.summaryTopArea': 'أبرز مجال حياة: {name}',
+  'insights.weeklyReview.summaryTime': 'الوقت: {done} / {planned} د',
+  'insights.weeklyReview.summaryGoalPace': 'وتيرة أهداف الأسبوع: {pace}%',
 };
 
 export const translations: Record<Lang, Dictionary> = { en, fr, ar };
