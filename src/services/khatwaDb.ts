@@ -766,6 +766,34 @@ export async function recordDailyStreak(
   return next;
 }
 
+/** Writes an exact streak value (used by Undo). */
+export async function restoreStreak(
+  userId: string | null | undefined,
+  streak: StreakState
+): Promise<void> {
+  if (!userId || !supabase) {
+    saveGuestStreak(streak);
+    return;
+  }
+
+  try {
+    const { error } = await supabase.from('profiles').upsert(
+      {
+        id: userId,
+        current_streak: streak.currentStreak,
+        longest_streak: streak.longestStreak,
+        last_active_date: streak.lastActiveDate,
+      },
+      { onConflict: 'id' }
+    );
+    if (error) {
+      console.warn('Could not restore streak in profiles:', error.message);
+    }
+  } catch (err) {
+    console.warn('Failed to restore streak in Supabase profiles:', err);
+  }
+}
+
 const ONBOARDING_SEEN_KEY = 'khatwa_onboarding_seen';
 const GUEST_GOALS_STORAGE_KEY = 'khatwa_guest_goals_v1';
 const GUEST_TASKS_STORAGE_KEY = 'khatwa_guest_tasks_v1';

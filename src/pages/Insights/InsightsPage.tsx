@@ -13,6 +13,7 @@ import {
   TrendingUp,
   X,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n';
 import {
   LIFE_AREA_COLOR_CLASSES,
   LIFE_AREA_ICONS,
@@ -53,6 +54,7 @@ interface InsightsPageProps {
     unit?: string;
     targetDate?: string;
   }) => void;
+  onOpenQuickAdd?: () => void;
 }
 
 interface DateRangeWindow {
@@ -371,7 +373,9 @@ export function InsightsPage({
   streak = { currentStreak: 0, longestStreak: 0, lastActiveDate: null },
   onLogGoalMetric,
   onAddMetricGoal,
+  onOpenQuickAdd,
 }: InsightsPageProps) {
+  const { t } = useI18n();
   const [granularity, setGranularity] = useState<TimeframeGranularity>('W');
   const [rangeOffset, setRangeOffset] = useState(0);
 
@@ -509,10 +513,10 @@ export function InsightsPage({
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-3xl font-bold tracking-tight text-slate-900">
-            Insights
+            {t('insights.title')}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Track quantitative goals, momentum trends, and habit consistency.
+            {t('insights.subtitle')}
           </p>
         </div>
 
@@ -520,7 +524,7 @@ export function InsightsPage({
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
             <Flame className="h-3.5 w-3.5 text-emerald-600" />
             <span>
-              {streak.currentStreak}-Day Streak · Longest: {streak.longestStreak}d
+              {t('streak.label', { count: streak.currentStreak })} · {t('streak.longest', { count: streak.longestStreak })}
             </span>
           </span>
 
@@ -530,7 +534,7 @@ export function InsightsPage({
             className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
-            <span>Add Metric Goal</span>
+            <span>{t('insights.addMetric')}</span>
           </button>
         </div>
       </header>
@@ -637,14 +641,19 @@ export function InsightsPage({
         </div>
 
         {quantitativeGoals.length === 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-slate-300 bg-white/80 p-6">
-            <div>
-              <p className="text-sm font-bold text-slate-900">
-                No quantitative goals yet
-              </p>
-              <p className="mt-1 text-xs text-slate-500">
-                Add a numeric target (e.g., 10,000 MAD saved, 30 km run, or 20 books read) to track progress charts over time.
-              </p>
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-slate-300/90 bg-white/80 p-6 backdrop-blur-md dark:border-white/15 dark:bg-[#141220]/70">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-violet-500/20 dark:text-violet-200">
+                <Target className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  No quantitative goals yet
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Add a numeric target (e.g., 10,000 MAD saved, 30 km run, or 20 books read) to track progress charts over time.
+                </p>
+              </div>
             </div>
             <button
               type="button"
@@ -899,8 +908,30 @@ export function InsightsPage({
         </div>
 
         {recurringTasks.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-5 text-xs text-slate-500">
-            Tasks created with a Repeat schedule (Daily, Weekdays, Weekly, Monthly) in the Task Composer will appear here with adherence scores and frequency charts.
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-dashed border-slate-300/90 bg-white/80 p-6 backdrop-blur-md dark:border-white/15 dark:bg-[#141220]/70">
+            <div className="flex items-start gap-3.5">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-violet-500/20 dark:text-violet-200">
+                <Repeat className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-bold text-slate-900 dark:text-white">
+                  No recurring habits tracked yet
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  Tasks created with a Repeat schedule (Daily, Weekdays, Weekly, Monthly) will appear here with adherence scores.
+                </p>
+              </div>
+            </div>
+            {onOpenQuickAdd && (
+              <button
+                type="button"
+                onClick={onOpenQuickAdd}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>Add Habit Task</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

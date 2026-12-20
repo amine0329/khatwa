@@ -1,5 +1,7 @@
 ﻿import { useState } from 'react';
-import { Plus, Sparkles, Lock } from 'lucide-react';
+import { Calendar, Plus, Sparkles, Lock } from 'lucide-react';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { useI18n } from '../../i18n/useI18n';
 import type { Goal, Task } from '../../types/khatwa';
 
 interface PlanPageProps {
@@ -18,6 +20,7 @@ const DAYS: { key: Task['dayKey']; label: string; date: string; isToday?: boolea
 ];
 
 export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPageProps) {
+  const { t } = useI18n();
   const [splitMode, setSplitMode] = useState<'month' | 'week'>('week');
   const activeWeekGoal = goals.find((g) => g.level === 'weekly' && g.status === 'active');
   const activeMonthGoal = goals.find((g) => g.level === 'monthly' && g.status === 'active');
@@ -26,9 +29,18 @@ export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPage
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="text-3xl font-bold tracking-tight text-slate-900">Plan</h1>
-        <p className="mt-1 text-sm text-slate-500">Break your goals into daily steps.</p>
+        <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t('plan.title')}</h1>
+        <p className="mt-1 text-sm text-slate-500">{t('plan.subtitle')}</p>
       </header>
+
+      {goals.length === 0 && tasks.length === 0 && (
+        <EmptyState
+          icon={Calendar}
+          title={t('plan.empty.title')}
+          description={t('plan.empty.body')}
+          primaryAction={{ label: t('today.addTask'), icon: Plus, onClick: onOpenQuickAdd }}
+        />
+      )}
 
       <div className="grid grid-cols-2 rounded-2xl border border-slate-200 bg-slate-100/80 p-1">
         <button
@@ -39,7 +51,7 @@ export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPage
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Split Month → Weeks
+          {t('plan.splitMonth')}
         </button>
         <button
           onClick={() => setSplitMode('week')}
@@ -49,7 +61,7 @@ export function PlanPage({ goals, tasks, onOpenQuickAdd, onAutoSplit }: PlanPage
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Split Week → Days
+          {t('plan.splitWeek')}
         </button>
       </div>
 

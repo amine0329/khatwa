@@ -1,10 +1,14 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import { Download, X } from 'lucide-react';
 import { Sidebar } from './components/layout/Sidebar';
 import { AmbientBackground } from './components/layout/AmbientBackground';
-import { ThemeToggle } from './components/ui/ThemeToggle';
+import { FocusTimerBar } from './components/ui/FocusTimerBar';
+import { UndoToast } from './components/ui/UndoToast';
 import { QuickAddModal } from './components/ui/QuickAddModal';
+import { useFocusTimer } from './hooks/useFocusTimer';
+import { useKhatwaSettings } from './hooks/useKhatwaSettings';
+import { useI18n } from './i18n/useI18n';
 import { OnboardingWizard } from './components/OnboardingWizard';
 import { TodayPage } from './pages/Today/TodayPage';
 import { LifeAreasPage } from './pages/LifeAreas/LifeAreasPage';
@@ -13,6 +17,7 @@ import { PlanPage } from './pages/Plan/PlanPage';
 import { InsightsPage } from './pages/Insights/InsightsPage';
 import { AIPage } from './pages/AI/AIPage';
 import { AccountPage } from './pages/Account/AccountPage';
+import { SettingsPage } from './pages/Settings/SettingsPage';
 import { AuthPage } from './pages/Auth/AuthPage';
 import { recalculateGoalsProgress } from './features/planning/progressCascade';
 import {
@@ -48,7 +53,10 @@ import {
   markOnboardingCompleted,
   recordDailyStreak,
   replaceRoadmapGoals,
+  restoreStreak,
   saveGuestRoadmap,
+  saveGuestStreak,
+  saveLocalLifeAreas,
   saveOnboardingPlan,
   seedStarterGoalsForUser,
   updateGoalQuantitative,
@@ -75,6 +83,8 @@ import type {
 
 export function App() {
   const { theme, toggleTheme } = useTheme();
+  const { t } = useI18n();
+  const { settings } = useKhatwaSettings();
   const [session, setSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(() => Boolean(supabase));
   const [isGuest, setIsGuest] = useState(false);
@@ -103,6 +113,14 @@ export function App() {
   const [smartRolloverEnabled, setSmartRolloverEnabled] = useState(true);
   const [unlockedGoalIds, setUnlockedGoalIds] = useState<Set<string>>(() => new Set());
   const [toast, setToast] = useState<string | null>(null);
+  const [undoToast, setUndoToast] = useState<{
+    id: number;
+    message: string;
+    onUndo: () => void;
+  } | null>(null);
+  const undoTimerRef = useRef<number | null>(null);
+  const pendingDeleteTimersRef = useRef<Map<string, number>>(new Map());
+  const toastIdRef = useRef(0);
 
   const {
     canInstall,
@@ -125,6 +143,30 @@ export function App() {
     setToast(message);
     setTimeout(() => setToast(null), 3200);
   };
+
+  const dismissUndoToast = () => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoToast(null);
+  };
+
+  const showUndoToast = (message: string, onUndo: () => void) => {
+    if (undoTimerRef.current !== null) {
+      window.clearTimeout(undoTimerRef.current);
+    }
+    toastIdRef.current += 1;
+    setUndoToast({ id: toastIdRef.current, message, onUndo });
+    undoTimerRef.current = window.setTimeout(() => {
+      setUndoToast(null);
+      undoTimerRef.current = null;
+    }, 5000);
+  };
+
+  const focusTimer = useFocusTimer((finished) => {
+    showToast(t('toast.focusDone', { title: finished.title }));
+  });
 
   useEffect(() => {
     if (!supabase) {
@@ -362,6 +404,7 @@ export function App() {
   const handleCompleteDay = (taskIds: string[]) => {
     if (taskIds.length === 0) return;
     const idSet = new Set(taskIds);
+    const previousStreak = streak;
 
     setTasks((prev) =>
       prev.map((task) =>
@@ -377,6 +420,26 @@ export function App() {
         showToast('Failed to sync completed tasks.');
       });
     }
+
+    showUndoToast(
+      t('toast.dayCompleted', { count: taskIds.length }),
+      () => {
+        setTasks((prev) =>
+          prev.map((task) =>
+            idSet.has(task.id) ? { ...task, completed: false } : task
+          )
+        );
+        setStreak(previousStreak);
+        void restoreStreak(isGuest ? null : userId, previousStreak);
+        if (userId && !isGuest) {
+          updateTasksCompleted(userId, taskIds, false).catch((err) => {
+            console.error('Failed to undo completed tasks:', err);
+            showToast(t('toast.undoSyncFailed'));
+          });
+        }
+        showToast(t('toast.dayUndone'));
+      }
+    );
   };
 
   const handleRolloverTask = (taskId: string) => {
@@ -417,15 +480,42 @@ export function App() {
   };
 
   const handleDeleteTask = (taskId: string) => {
-    setTasks((prev) => prev.filter((task) => task.id !== taskId));
-    showToast('Task deleted.');
+    const targetIndex = tasks.findIndex((task) => task.id === taskId);
+    const targetTask = targetIndex >= 0 ? tasks[targetIndex] : undefined;
+    if (!targetTask) return;
 
-    if (userId && !isGuest) {
-      deleteTaskById(userId, taskId).catch((err) => {
-        console.error('Failed to delete task:', err);
-        showToast('Failed to sync task deletion.');
-      });
+    setTasks((prev) => prev.filter((task) => task.id !== taskId));
+
+    const existingTimer = pendingDeleteTimersRef.current.get(taskId);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
     }
+
+    const deleteTimer = window.setTimeout(() => {
+      pendingDeleteTimersRef.current.delete(taskId);
+      if (userId && !isGuest) {
+        deleteTaskById(userId, taskId).catch((err) => {
+          console.error('Failed to delete task:', err);
+          showToast('Failed to sync task deletion.');
+        });
+      }
+    }, 5000);
+    pendingDeleteTimersRef.current.set(taskId, deleteTimer);
+
+    showUndoToast(`Deleted "${targetTask.title}".`, () => {
+      const pending = pendingDeleteTimersRef.current.get(taskId);
+      if (pending !== undefined) {
+        window.clearTimeout(pending);
+        pendingDeleteTimersRef.current.delete(taskId);
+      }
+      setTasks((prev) => {
+        if (prev.some((t) => t.id === targetTask.id)) return prev;
+        const next = [...prev];
+        const insertAt = Math.min(targetIndex, next.length);
+        next.splice(insertAt, 0, targetTask);
+        return next;
+      });
+    });
   };
 
   const handleAddTask = (input: NewTaskInput) => {
@@ -766,6 +856,85 @@ export function App() {
     }
   };
 
+  const handleImportBackup = (backup: {
+    goals: Goal[];
+    tasks: Task[];
+    lifeAreas?: LifeArea[];
+    preferences?: {
+      justInTimeLockEnabled?: boolean;
+      smartRolloverEnabled?: boolean;
+    };
+  }) => {
+    const mergeById = <T extends { id: string }>(existing: T[], incoming: T[]): T[] => {
+      const map = new Map(existing.map((item) => [item.id, item]));
+      for (const item of incoming) {
+        map.set(item.id, item);
+      }
+      return Array.from(map.values());
+    };
+
+    const existingGoalIds = new Set(goals.map((g) => g.id));
+    const existingTaskIds = new Set(tasks.map((t) => t.id));
+    const existingAreaIds = new Set(lifeAreas.map((a) => a.id));
+
+    const nextGoals = mergeById(goals, backup.goals);
+    const nextTasks = mergeById(tasks, backup.tasks);
+    const nextAreas = backup.lifeAreas
+      ? mergeById(lifeAreas, backup.lifeAreas)
+      : lifeAreas;
+
+    setGoals(nextGoals);
+    setTasks(nextTasks);
+    if (backup.lifeAreas) {
+      setLifeAreas(nextAreas);
+    }
+
+    if (typeof backup.preferences?.justInTimeLockEnabled === 'boolean') {
+      setJustInTimeLockEnabled(backup.preferences.justInTimeLockEnabled);
+    }
+    if (typeof backup.preferences?.smartRolloverEnabled === 'boolean') {
+      setSmartRolloverEnabled(backup.preferences.smartRolloverEnabled);
+    }
+
+    if (!userId || isGuest) {
+      saveGuestRoadmap(nextGoals, nextTasks);
+      if (backup.lifeAreas) {
+        saveLocalLifeAreas(nextAreas, null);
+      }
+    } else {
+      const newGoals = backup.goals.filter((g) => !existingGoalIds.has(g.id));
+      const newTasks = backup.tasks.filter((t) => !existingTaskIds.has(t.id));
+      const newAreas = (backup.lifeAreas ?? []).filter(
+        (a) => !existingAreaIds.has(a.id)
+      );
+      Promise.all([
+        ...newAreas.map((a) => insertLifeArea(userId, a)),
+        ...newGoals.map((g) => insertGoal(userId, g)),
+        ...newTasks.map((t) => insertTask(userId, t)),
+      ]).catch((err) => {
+        console.error('Failed to sync imported backup:', err);
+        showToast('Imported locally; some items could not sync to Supabase.');
+      });
+    }
+
+    showToast(
+      `Imported ${backup.goals.length} goals and ${backup.tasks.length} tasks.`
+    );
+  };
+
+  const handleResetGuestData = () => {
+    if (!isGuest && userId) return;
+    const emptyStreak: StreakState = { currentStreak: 0, longestStreak: 0, lastActiveDate: null };
+    setGoals(INITIAL_GOALS);
+    setTasks(INITIAL_TASKS);
+    const defaultAreas = loadLocalLifeAreas(null);
+    setLifeAreas(defaultAreas);
+    setStreak(emptyStreak);
+    saveGuestRoadmap(INITIAL_GOALS, INITIAL_TASKS);
+    saveGuestStreak(emptyStreak);
+    showToast(t('toast.guestReset'));
+  };
+
   const handleInstallPwa = async () => {
     const outcome = await promptInstall();
     if (outcome === 'accepted') {
@@ -794,11 +963,11 @@ export function App() {
   const metadataName = session?.user?.user_metadata?.full_name as string | undefined;
   const emailName = session?.user?.email?.split('@')[0];
   const displayName = isGuest
-    ? 'Guest Preview'
+    ? t('sidebar.guest')
     : metadataName?.trim() || emailName || 'Amine';
   const displaySubtitle = isSyncing
-    ? 'Syncing...'
-    : `${streak.currentStreak}-Day Streak`;
+    ? t('sidebar.syncing')
+    : t('streak.label', { count: streak.currentStreak });
 
   if (showOnboarding) {
     return (
@@ -827,9 +996,6 @@ export function App() {
 
         <main className="flex-1 min-w-0 md:h-full overflow-y-auto p-5 pb-24 md:p-8">
           <div className="mx-auto max-w-3xl">
-            <div className="mb-4 flex items-center justify-end">
-              <ThemeToggle theme={theme} onToggle={toggleTheme} variant="pill" />
-            </div>
           {canInstall && !bannerDismissed && (
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 px-4 py-3 text-xs text-indigo-950 shadow-2xs">
               <div className="flex items-center gap-2.5">
@@ -880,6 +1046,14 @@ export function App() {
               onAddTask={handleAddTask}
               onOpenQuickAdd={() => setIsQuickAddOpen(true)}
               onNavigateToRoadmap={() => setActiveTab('roadmap')}
+              onStartFocus={(task) =>
+                focusTimer.start(
+                  task.id,
+                  task.title,
+                  task.durationMinutes ?? settings.defaultFocusMinutes
+                )
+              }
+              focusTaskId={focusTimer.session?.taskId ?? null}
             />
           )}
           {activeTab === 'lifeAreas' && (
@@ -922,6 +1096,7 @@ export function App() {
               streak={streak}
               onLogGoalMetric={handleLogGoalMetric}
               onAddMetricGoal={handleAddGoal}
+              onOpenQuickAdd={() => setIsQuickAddOpen(true)}
             />
           )}
           {activeTab === 'ai' && (
@@ -937,9 +1112,20 @@ export function App() {
             <AccountPage
               userName={displayName}
               userEmail={session?.user?.email}
+              isGuest={isGuest || !userId}
               goals={calculatedGoals}
               tasks={tasks}
               streak={streak}
+              onOpenSettings={() => setActiveTab('settings')}
+              onSignOut={handleSignOut}
+            />
+          )}
+          {activeTab === 'settings' && (
+            <SettingsPage
+              isGuest={isGuest || !userId}
+              goals={calculatedGoals}
+              tasks={tasks}
+              lifeAreas={lifeAreas}
               justInTimeLockEnabled={justInTimeLockEnabled}
               smartRolloverEnabled={smartRolloverEnabled}
               canInstallPwa={canInstall}
@@ -947,28 +1133,21 @@ export function App() {
               onToggleJustInTimeLock={() => {
                 setJustInTimeLockEnabled((prev) => {
                   const next = !prev;
-                  showToast(
-                    next
-                      ? 'Just-in-Time Lock enabled for future periods.'
-                      : 'Just-in-Time Lock disabled — all periods visible.'
-                  );
+                  showToast(next ? t('toast.lockOn') : t('toast.lockOff'));
                   return next;
                 });
               }}
               onToggleSmartRollover={() => {
                 setSmartRolloverEnabled((prev) => {
                   const next = !prev;
-                  showToast(
-                    next
-                      ? 'Smart Rollover enabled.'
-                      : 'Smart Rollover disabled.'
-                  );
+                  showToast(next ? t('toast.rolloverOn') : t('toast.rolloverOff'));
                   return next;
                 });
               }}
               onInstallPwa={() => void handleInstallPwa()}
               onLaunchOnboarding={() => setShowOnboarding(true)}
-              onSignOut={handleSignOut}
+              onImportBackup={handleImportBackup}
+              onResetGuestData={handleResetGuestData}
             />
           )}
         </div>
@@ -982,6 +1161,39 @@ export function App() {
         onClose={() => setIsQuickAddOpen(false)}
         onAddTask={handleAddTask}
       />
+
+      {focusTimer.session && (
+        <FocusTimerBar
+          session={focusTimer.session}
+          remainingSec={focusTimer.remainingSec}
+          onPause={focusTimer.pause}
+          onResume={focusTimer.resume}
+          onAddFive={focusTimer.addFiveMinutes}
+          onStop={focusTimer.stop}
+          onMarkDone={() => {
+            const s = focusTimer.session;
+            if (!s) return;
+            const target = tasks.find((tk) => tk.id === s.taskId);
+            if (target && !target.completed) {
+              handleToggleTask(target.id);
+            }
+            focusTimer.stop();
+          }}
+        />
+      )}
+
+      {undoToast && (
+        <UndoToast
+          toastId={undoToast.id}
+          message={undoToast.message}
+          durationMs={5000}
+          onUndo={() => {
+            undoToast.onUndo();
+            dismissUndoToast();
+          }}
+          onDismiss={dismissUndoToast}
+        />
+      )}
       </div>
     </div>
   );

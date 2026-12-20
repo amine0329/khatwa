@@ -16,6 +16,8 @@ import {
   Bell,
 } from 'lucide-react';
 import { TaskComposer } from '../../components/TaskComposer';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { useI18n } from '../../i18n/useI18n';
 import {
   formatDurationMinutes,
   formatShortIsoDate,
@@ -45,6 +47,8 @@ interface TodayPageProps {
   onAddTask: (input: NewTaskInput) => void;
   onOpenQuickAdd: () => void;
   onNavigateToRoadmap: () => void;
+  onStartFocus?: (task: Task) => void;
+  focusTaskId?: string | null;
 }
 
 export function TodayPage({
@@ -62,7 +66,10 @@ export function TodayPage({
   onAddTask,
   onOpenQuickAdd,
   onNavigateToRoadmap,
+  onStartFocus,
+  focusTaskId = null,
 }: TodayPageProps) {
+  const { t } = useI18n();
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const activeHorizons = goals.filter((g) => g.status === 'active').slice(0, 4);
   const todayTasks = tasks.filter((t) => t.dayKey === 'tue');
@@ -74,12 +81,12 @@ export function TodayPage({
     <div className="space-y-7">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-slate-900">Today</h1>
-          <p className="mt-1 text-sm text-slate-500">Small steps toward the bigger picture.</p>
+          <h1 className="text-3xl font-bold tracking-tight text-slate-900">{t('today.title')}</h1>
+          <p className="mt-1 text-sm text-slate-500">{t('today.subtitle')}</p>
         </div>
         <div className="flex items-center gap-2.5">
           <span
-            title={`Longest streak: ${streak.longestStreak} days`}
+            title={t('streak.longest', { count: streak.longestStreak })}
             className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
               streak.currentStreak > 0
                 ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
@@ -91,7 +98,7 @@ export function TodayPage({
                 streak.currentStreak > 0 ? 'text-emerald-600' : 'text-slate-400'
               }`}
             />
-            <span>{streak.currentStreak}-Day Streak</span>
+            <span>{t('streak.label', { count: streak.currentStreak })}</span>
           </span>
           <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
             TUE, DEC 8
@@ -103,13 +110,24 @@ export function TodayPage({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <Link2 className="h-4 w-4 text-indigo-600" />
-            <span>Goal Thread</span>
+            <span>{t('today.goalThread')}</span>
           </div>
           <span className="text-[11px] font-semibold tracking-wider text-slate-400 uppercase">
-            4 HORIZONS
+            {t('today.horizons')}
           </span>
         </div>
 
+        {activeHorizons.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              compact
+              icon={Link2}
+              title={t('today.noGoals.title')}
+              description={t('today.noGoals.body')}
+              primaryAction={{ label: t('today.noGoals.cta'), onClick: onNavigateToRoadmap }}
+            />
+          </div>
+        ) : (
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {activeHorizons.map((horizon, idx) => {
             const isCurrentWeek = horizon.level === 'weekly';
@@ -138,20 +156,21 @@ export function TodayPage({
                   </div>
                 </div>
                 {idx < activeHorizons.length - 1 && (
-                  <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-300 sm:block" />
+                  <ArrowRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-300 sm:block rtl:-scale-x-100" />
                 )}
               </div>
             );
           })}
         </div>
+        )}
       </section>
 
       <section className="space-y-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <h2 className="text-xl font-bold text-slate-900">Today's Focus</h2>
+            <h2 className="text-xl font-bold text-slate-900">{t('today.focus')}</h2>
             <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-              {todayTasks.length} tasks
+              {t('today.tasksCount', { count: todayTasks.length })}
             </span>
           </div>
 
@@ -162,7 +181,7 @@ export function TodayPage({
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add Task</span>
+              <span>{t('today.addTask')}</span>
             </button>
 
             <button
@@ -172,7 +191,7 @@ export function TodayPage({
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-50 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 cursor-pointer"
             >
               <Check className="h-3.5 w-3.5" />
-              <span>Complete Day</span>
+              <span>{t('today.completeDay')}</span>
             </button>
           </div>
         </div>
@@ -200,10 +219,10 @@ export function TodayPage({
               </div>
               <div>
                 <p className="text-sm font-bold text-emerald-950">
-                  Daily Momentum Complete!
+                  {t('today.momentum.title')}
                 </p>
                 <p className="text-xs text-emerald-800">
-                  All of today&apos;s steps are done and rolled up into your goal thread.
+                  {t('today.momentum.body')}
                 </p>
               </div>
             </div>
@@ -212,32 +231,24 @@ export function TodayPage({
               onClick={onNavigateToRoadmap}
               className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 cursor-pointer"
             >
-              <span>View Roadmap</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <span>{t('today.viewRoadmap')}</span>
+              <ArrowRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
             </button>
           </div>
         )}
 
         <div className="space-y-2.5">
           {todayTasks.length === 0 && !isComposerOpen && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-slate-300 bg-white/80 p-5">
-              <div>
-                <p className="text-sm font-semibold text-slate-800">
-                  No steps scheduled for Today yet
-                </p>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Add one small action linked to your active weekly goal.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setIsComposerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add Task</span>
-              </button>
-            </div>
+            <EmptyState
+              icon={Sparkles}
+              title={t('today.empty.title')}
+              description={t('today.empty.body')}
+              primaryAction={{
+                label: t('today.addTask'),
+                icon: Plus,
+                onClick: () => setIsComposerOpen(true),
+              }}
+            />
           )}
           {todayTasks.map((task) => {
             const hasPriority = task.priority && task.priority !== 'none';
@@ -253,7 +264,7 @@ export function TodayPage({
               >
                 <button
                   onClick={() => onToggleTask(task.id)}
-                  className="flex flex-1 items-start gap-3.5 text-left cursor-pointer"
+                  className="flex flex-1 items-start gap-3.5 text-start cursor-pointer"
                 >
                   <span
                     className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border transition ${
@@ -349,20 +360,39 @@ export function TodayPage({
                 </button>
 
                 <div className="flex shrink-0 items-center gap-2">
+                  {!task.completed && onStartFocus && (
+                    <button
+                      type="button"
+                      onClick={() => onStartFocus(task)}
+                      title={
+                        task.durationMinutes
+                          ? t('today.focusFor', { duration: formatDurationMinutes(task.durationMinutes) })
+                          : t('today.focusDefault')
+                      }
+                      aria-label={t('today.focusAria', { title: task.title })}
+                      className={`inline-flex items-center justify-center rounded-xl border p-2 transition cursor-pointer ${
+                        focusTaskId === task.id
+                          ? 'border-indigo-300 bg-indigo-50 text-indigo-600 dark:border-violet-400/40 dark:bg-violet-500/20 dark:text-violet-200'
+                          : 'border-slate-200 text-slate-400 hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-600'
+                      }`}
+                    >
+                      <Timer className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                   {!task.completed && (
                     <button
                       onClick={() => onRolloverTask(task.id)}
-                      title="Move to tomorrow"
+                      title={t('today.rolloverTitle')}
                       className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
                     >
-                      <CornerUpRight className="h-3.5 w-3.5 text-slate-400" />
-                      <span>Rollover</span>
+                      <CornerUpRight className="h-3.5 w-3.5 text-slate-400 rtl:-scale-x-100" />
+                      <span>{t('today.rollover')}</span>
                     </button>
                   )}
                   <button
                     onClick={() => onDeleteTask(task.id)}
-                    title="Delete task"
-                    aria-label={`Delete ${task.title}`}
+                    title={t('today.deleteTitle')}
+                    aria-label={t('today.deleteAria', { title: task.title })}
                     className="inline-flex items-center justify-center rounded-xl border border-slate-200 p-2 text-slate-400 transition hover:border-red-200 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
@@ -376,10 +406,9 @@ export function TodayPage({
         {smartRolloverEnabled && incompleteTodayTasks.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200/80 bg-indigo-50/50 px-4 py-3 text-xs text-indigo-950">
             <div className="flex items-center gap-2">
-              <CornerUpRight className="h-4 w-4 shrink-0 text-indigo-600" />
+              <CornerUpRight className="h-4 w-4 shrink-0 text-indigo-600 rtl:-scale-x-100" />
               <span>
-                {incompleteTodayTasks.length} unfinished{' '}
-                {incompleteTodayTasks.length === 1 ? 'task' : 'tasks'} remaining today.
+                {t('today.smartRollover.body', { count: incompleteTodayTasks.length })}
               </span>
             </div>
             <button
@@ -389,7 +418,7 @@ export function TodayPage({
               }
               className="rounded-lg bg-white px-3 py-1.5 font-semibold text-indigo-600 border border-indigo-200 transition hover:bg-indigo-50 cursor-pointer"
             >
-              Rollover
+              {t('today.rollover')}
             </button>
           </div>
         )}
@@ -397,7 +426,7 @@ export function TodayPage({
 
       <button
         onClick={onOpenQuickAdd}
-        className="fixed bottom-20 right-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg transition hover:bg-indigo-700 md:hidden"
+        className="fixed bottom-20 end-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg transition hover:bg-indigo-700 md:hidden"
       >
         <Plus className="h-6 w-6" />
       </button>

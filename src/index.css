@@ -109,3 +109,28 @@
 .dark .text-teal-600 { color: #2dd4bf; }
 .dark .text-sky-600 { color: #38bdf8; }
 .dark .text-pink-600 { color: #f472b6; }
+
+/* Undo toast countdown bar */
+@keyframes khatwa-toast-shrink {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.khatwa-toast-bar {
+  animation-name: khatwa-toast-shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .khatwa-toast-bar { animation: none; width: 100%; }
+}
+
+/* Arabic / RTL typography */
+html[lang="ar"] body {
+  font-family: "IBM Plex Sans Arabic", "Segoe UI", Tahoma, system-ui, -apple-system, sans-serif;
+}
+html[lang="ar"] [class*="tracking-"] {
+  letter-spacing: 0;
+}
+.tabular-nums {
+  unicode-bidi: plaintext;
+}

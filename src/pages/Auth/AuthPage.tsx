@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { ArrowRight, Lock, Mail, Sparkles, User } from 'lucide-react';
 import { KhatwaLogo } from '../../components/ui/KhatwaLogo';
+import { LanguageSwitcher } from '../../components/ui/LanguageSwitcher';
+import { ThemeToggle } from '../../components/ui/ThemeToggle';
+import { useTheme } from '../../hooks/useTheme';
+import { useI18n } from '../../i18n/useI18n';
 import { supabase } from '../../services/supabase';
 
 interface AuthPageProps {
@@ -10,6 +14,8 @@ interface AuthPageProps {
 type AuthMode = 'login' | 'signup';
 
 export function AuthPage({ onPreviewAsGuest }: AuthPageProps) {
+  const { t } = useI18n();
+  const { theme, toggleTheme } = useTheme();
   const [mode, setMode] = useState<AuthMode>('login');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -86,6 +92,10 @@ export function AuthPage({ onPreviewAsGuest }: AuthPageProps) {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-slate-50/70 px-4 py-10 text-slate-900">
+      <div className="mb-4 flex w-full max-w-md flex-wrap items-center justify-end gap-2">
+        <LanguageSwitcher />
+        <ThemeToggle theme={theme} onToggle={toggleTheme} variant="pill" />
+      </div>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <div className="flex items-center gap-3">
@@ -93,14 +103,14 @@ export function AuthPage({ onPreviewAsGuest }: AuthPageProps) {
             <span className="text-2xl font-bold tracking-tight text-slate-900">Khatwa</span>
           </div>
           <p className="mt-2 text-sm text-slate-500">
-            Small steps toward the bigger picture.
+            {t('auth.tagline')}
           </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-2xs sm:p-8">
           <div className="mb-6">
             <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              {mode === 'signup' ? 'Create your account' : 'Welcome back'}
+              {mode === 'signup' ? t('auth.signUp') : t('auth.signIn')}
             </h1>
             <p className="mt-1 text-xs text-slate-500">
               {mode === 'signup'
@@ -179,14 +189,12 @@ export function AuthPage({ onPreviewAsGuest }: AuthPageProps) {
             >
               <span>
                 {loading
-                  ? mode === 'signup'
-                    ? 'Creating Account...'
-                    : 'Logging In...'
+                  ? t('auth.loading')
                   : mode === 'signup'
-                    ? 'Create Account'
-                    : 'Log In'}
+                    ? t('auth.submitSignUp')
+                    : t('auth.submitSignIn')}
               </span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 rtl:-scale-x-100" />
             </button>
           </form>
 
@@ -230,7 +238,7 @@ export function AuthPage({ onPreviewAsGuest }: AuthPageProps) {
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50/60 hover:text-indigo-700 cursor-pointer"
           >
             <Sparkles className="h-4 w-4 text-emerald-600" />
-            <span>Preview as Guest</span>
+            <span>{t('auth.guestBtn')}</span>
           </button>
         </div>
       </div>

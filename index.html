@@ -9,6 +9,12 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
     <script>
       (function () {
         try {
@@ -22,6 +28,15 @@
           } else {
             document.documentElement.style.colorScheme = 'light';
           }
+        } catch (e) {}
+        try {
+          var l = localStorage.getItem('khatwa-lang');
+          if (!l) {
+            var n = (navigator.language || 'en').toLowerCase();
+            l = n.indexOf('ar') === 0 ? 'ar' : n.indexOf('fr') === 0 ? 'fr' : 'en';
+          }
+          document.documentElement.lang = l;
+          document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
         } catch (e) {}
       })();
     </script>

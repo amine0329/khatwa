@@ -5,7 +5,8 @@
   | 'plan'
   | 'insights'
   | 'ai'
-  | 'account';
+  | 'account'
+  | 'settings';
 
 export type GoalLevel = 'vision' | 'annual' | 'monthly' | 'weekly';
 

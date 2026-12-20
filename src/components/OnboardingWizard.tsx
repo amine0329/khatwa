@@ -1,5 +1,6 @@
 
 import { useState } from 'react';
+import { useI18n } from '../i18n/useI18n';
 import {
   ArrowLeft,
   ArrowRight,
@@ -317,6 +318,7 @@ export function OnboardingWizard({
   onSkip,
   onComplete,
 }: OnboardingWizardProps) {
+  const { t } = useI18n();
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
   const [focusAreaId, setFocusAreaId] = useState<FocusAreaId>('career');
   const [visionText, setVisionText] = useState('');
@@ -460,13 +462,13 @@ export function OnboardingWizard({
             onClick={() => void onSkip()}
             className="rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-800 cursor-pointer"
           >
-            Skip for now
+            {t('onboarding.skip')}
           </button>
         </div>
 
         <div className="mt-6 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold">
-            <span className="text-indigo-600">Step {step} of 4</span>
+            <span className="text-indigo-600">{t('onboarding.stepOf', { step, total: 4 })}</span>
             <span className="text-slate-400">{progressPct}%</span>
           </div>
           <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80">
@@ -865,8 +867,8 @@ export function OnboardingWizard({
                 onClick={() => setStep((prev) => (prev - 1) as 1 | 2 | 3 | 4)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
               >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                <span>Back</span>
+                <ArrowLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                <span>{t('onboarding.back')}</span>
               </button>
             ) : (
               <div />
@@ -879,8 +881,8 @@ export function OnboardingWizard({
                 onClick={() => setStep((prev) => (prev + 1) as 1 | 2 | 3 | 4)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
               >
-                <span>Continue</span>
-                <ArrowRight className="h-4 w-4" />
+                <span>{t('onboarding.next')}</span>
+                <ArrowRight className="h-4 w-4 rtl:-scale-x-100" />
               </button>
             )}
 

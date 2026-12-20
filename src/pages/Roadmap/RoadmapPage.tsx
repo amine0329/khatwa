@@ -1,5 +1,7 @@
 ﻿import { useMemo, useState } from 'react';
-import { ChevronDown, Lock, Info, Plus, Trash2, X } from 'lucide-react';
+import { ChevronDown, Lock, Info, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { useI18n } from '../../i18n/useI18n';
 import type { Goal, GoalLevel } from '../../types/khatwa';
 
 interface NewGoalInput {
@@ -88,6 +90,7 @@ export function RoadmapPage({
   onDeleteGoal,
   onUnlockGoal,
 }: RoadmapPageProps) {
+  const { t } = useI18n();
   const [lockedNoticeGoal, setLockedNoticeGoal] = useState<{
     id: string;
     title: string;
@@ -335,13 +338,25 @@ export function RoadmapPage({
       )}
 
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold text-slate-900">Goal hierarchy</h2>
+        <h2 className="text-lg font-bold text-slate-900">{t('roadmap.hierarchy')}</h2>
         <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-          4 horizons
+          {t('roadmap.horizons')}
         </span>
       </div>
 
-      <div className="relative space-y-3 border-l-2 border-slate-200/80 pl-4">
+      {orderedGoals.length === 0 ? (
+        <EmptyState
+          icon={Sparkles}
+          title={t('roadmap.empty.title')}
+          description={t('roadmap.empty.body')}
+          primaryAction={{
+            label: t('roadmap.empty.cta'),
+            icon: Plus,
+            onClick: () => setIsFormOpen(true),
+          }}
+        />
+      ) : (
+      <div className="relative space-y-3 border-s-2 border-slate-200/80 ps-4">
         {orderedGoals.map((goal) => {
           const isLocked = goal.status === 'locked';
           const isCurrentFocus = goal.level === 'monthly' || goal.level === 'weekly';
@@ -420,6 +435,7 @@ export function RoadmapPage({
           );
         })}
       </div>
+      )}
     </div>
   );
 }

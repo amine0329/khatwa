@@ -1,5 +1,6 @@
 import { Moon, Sun } from 'lucide-react';
 import type { Theme } from '../../hooks/useTheme';
+import { useI18n } from '../../i18n/useI18n';
 
 interface ThemeToggleProps {
   theme: Theme;
@@ -14,6 +15,7 @@ export function ThemeToggle({
   className = '',
   variant = 'icon',
 }: ThemeToggleProps) {
+  const { t } = useI18n();
   const isDark = theme === 'dark';
 
   if (variant === 'pill') {
@@ -23,7 +25,7 @@ export function ThemeToggle({
     return (
       <div
         role="group"
-        aria-label="Theme mode"
+        aria-label={t('theme.group')}
         className={[
           'inline-flex items-center gap-1 rounded-full border p-1 backdrop-blur-md transition-colors',
           isDark
@@ -38,7 +40,7 @@ export function ThemeToggle({
             if (isDark) onToggle();
           }}
           aria-pressed={!isDark}
-          aria-label="Light mode"
+          aria-label={t('theme.light')}
           className={[
             optionBase,
             !isDark
@@ -47,7 +49,7 @@ export function ThemeToggle({
           ].join(' ')}
         >
           <Sun className="h-3.5 w-3.5" strokeWidth={2} />
-          <span>Light</span>
+          <span>{t('theme.light')}</span>
         </button>
 
         <button
@@ -56,7 +58,7 @@ export function ThemeToggle({
             if (!isDark) onToggle();
           }}
           aria-pressed={isDark}
-          aria-label="Dark mode"
+          aria-label={t('theme.dark')}
           className={[
             optionBase,
             isDark
@@ -65,13 +67,13 @@ export function ThemeToggle({
           ].join(' ')}
         >
           <Moon className="h-3.5 w-3.5" strokeWidth={2} />
-          <span>Dark</span>
+          <span>{t('theme.dark')}</span>
         </button>
       </div>
     );
   }
 
-  const label = isDark ? 'Switch to light mode' : 'Switch to dark mode';
+  const label = isDark ? t('theme.light') : t('theme.dark');
 
   return (
     <button

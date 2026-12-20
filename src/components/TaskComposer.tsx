@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { getLocalDateString } from '../services/khatwaDb';
+import { useI18n } from '../i18n/useI18n';
 import {
   formatDurationMinutes,
   formatShortIsoDate,
@@ -107,6 +108,7 @@ export function TaskComposer({
   onSubmit,
   onCancel,
 }: TaskComposerProps) {
+  const { t } = useI18n();
   const todayIso = getLocalDateString();
   const tomorrowIso = getOffsetIsoDate(1);
   const nextWeekIso = getOffsetIsoDate(7);
@@ -278,7 +280,7 @@ export function TaskComposer({
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Add task"
+            placeholder={t('composer.titlePlaceholder')}
             autoFocus={autoFocus}
             className="w-full text-base font-semibold text-slate-900 placeholder:text-slate-400 outline-none"
           />
@@ -286,7 +288,7 @@ export function TaskComposer({
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Description"
+            placeholder={t('composer.descPlaceholder')}
             className="w-full text-xs text-slate-600 placeholder:text-slate-400 outline-none"
           />
         </div>
@@ -843,20 +845,20 @@ export function TaskComposer({
             )}
           </div>
 
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
             <button
               type="button"
               onClick={onCancel}
               className="rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-100 cursor-pointer"
             >
-              Cancel
+              {t('composer.cancel')}
             </button>
             <button
               type="submit"
               disabled={!title.trim()}
               className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
             >
-              Add Task
+              {t('composer.add')}
             </button>
           </div>
         </div>
