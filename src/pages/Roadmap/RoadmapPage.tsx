@@ -1,5 +1,5 @@
-﻿import { useMemo, useState } from 'react';
-import { Calendar, ChevronDown, Lock, Info, Map as MapIcon, Plus, Sparkles, Trash2, X } from 'lucide-react';
+﻿import { useEffect, useMemo, useState } from 'react';
+import { Calendar, Check, ChevronDown, Crown, Lock, Map as MapIcon, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { PlanPage } from '../Plan/PlanPage';
 import { useI18n } from '../../i18n/useI18n';
@@ -26,6 +26,7 @@ interface RoadmapPageProps {
   onOpenQuickAdd: () => void;
   onAutoSplit: () => void;
   initialView?: 'roadmap' | 'plan';
+  hasProPlan?: boolean;
 }
 
 const INDENT_BY_LEVEL: Record<Goal['level'], string> = {
@@ -98,6 +99,7 @@ export function RoadmapPage({
   onOpenQuickAdd,
   onAutoSplit,
   initialView = 'roadmap',
+  hasProPlan = false,
 }: RoadmapPageProps) {
   const { t } = useI18n();
   const [view, setView] = useState<'roadmap' | 'plan'>(initialView);
@@ -106,6 +108,24 @@ export function RoadmapPage({
     id: string;
     title: string;
   } | null>(null);
+  const [showProComingSoon, setShowProComingSoon] = useState(false);
+
+  const closeLockedModal = () => {
+    setLockedNoticeGoal(null);
+    setShowProComingSoon(false);
+  };
+
+  useEffect(() => {
+    if (!lockedNoticeGoal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setLockedNoticeGoal(null);
+        setShowProComingSoon(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lockedNoticeGoal]);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [title, setTitle] = useState('');
   const [shortLabel, setShortLabel] = useState('');
@@ -415,31 +435,109 @@ export function RoadmapPage({
       )}
 
       {lockedNoticeGoal && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-200 bg-indigo-50/70 p-4 text-xs text-indigo-900">
-          <div className="flex items-center gap-2.5">
-            <Info className="h-4 w-4 shrink-0 text-indigo-600" />
-            <span>
-              <strong>Focus on Today First:</strong> {lockedNoticeGoal.title} unlocks automatically when its period starts.
-            </span>
-          </div>
-          <div className="flex items-center gap-3">
+        <div
+          onClick={closeLockedModal}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-md"
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="locked-goal-modal-title"
+            onClick={(e) => e.stopPropagation()}
+            className="relative w-full max-w-lg overflow-hidden rounded-3xl border border-slate-900/[0.08] bg-white/95 p-6 shadow-2xl sm:p-8 dark:border-white/[0.1] dark:bg-[#141220]/95"
+          >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-24 inset-x-0 mx-auto h-48 w-72 rounded-full bg-indigo-500/15 blur-3xl dark:bg-violet-500/20"
+            />
+
             <button
               type="button"
-              onClick={() => {
-                onUnlockGoal(lockedNoticeGoal.id);
-                setLockedNoticeGoal(null);
-              }}
-              className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
+              onClick={closeLockedModal}
+              aria-label={t('common.close')}
+              className="absolute top-4 end-4 rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white cursor-pointer"
             >
-              Unlock Early Anyway
+              <X className="h-5 w-5" />
             </button>
-            <button
-              type="button"
-              onClick={() => setLockedNoticeGoal(null)}
-              className="font-semibold text-indigo-600 hover:underline cursor-pointer"
-            >
-              Got it
-            </button>
+
+            <div className="relative flex flex-col items-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-indigo-200/80 bg-indigo-50 text-indigo-600 shadow-sm dark:border-violet-400/25 dark:bg-violet-500/15 dark:text-violet-300">
+                <Lock className="h-7 w-7" />
+              </div>
+
+              <span className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-indigo-200/80 bg-indigo-50/90 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-indigo-700 dark:border-violet-400/30 dark:bg-violet-500/20 dark:text-violet-200">
+                <Crown className="h-3 w-3" />
+                <span>{t('roadmap.lockedModal.proBadge')}</span>
+              </span>
+
+              <h2
+                id="locked-goal-modal-title"
+                className="mt-4 text-center text-xl font-bold tracking-tight text-slate-900 dark:text-white"
+              >
+                {t('roadmap.lockedModal.title', { title: lockedNoticeGoal.title })}
+              </h2>
+
+              <p className="mt-2 text-center text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                {t('roadmap.lockedModal.subtitle')}
+              </p>
+            </div>
+
+            <div className="mt-5 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-4 dark:border-white/[0.08] dark:bg-white/[0.04]">
+              <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                {t('roadmap.lockedModal.benefitsHeading')}
+              </p>
+              <ul className="mt-2.5 space-y-2 text-sm text-slate-700 dark:text-slate-200">
+                <li className="flex items-start gap-2.5">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-violet-400" />
+                  <span>{t('roadmap.lockedModal.benefit1')}</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-violet-400" />
+                  <span>{t('roadmap.lockedModal.benefit2')}</span>
+                </li>
+              </ul>
+            </div>
+
+            {!hasProPlan && showProComingSoon && (
+              <div className="mt-4 rounded-2xl border border-indigo-200/80 bg-indigo-50/80 px-4 py-3 text-center text-xs font-medium leading-relaxed text-indigo-900 dark:border-violet-400/25 dark:bg-violet-500/15 dark:text-violet-100">
+                {t('roadmap.lockedModal.comingSoon')}
+              </div>
+            )}
+
+            <div className="mt-6 flex flex-col-reverse gap-2.5 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={closeLockedModal}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/10 cursor-pointer"
+              >
+                {t('roadmap.lockedModal.gotIt')}
+              </button>
+
+              {hasProPlan ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onUnlockGoal(lockedNoticeGoal.id);
+                    closeLockedModal();
+                  }}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-violet-600 dark:hover:bg-violet-500 cursor-pointer"
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>{t('roadmap.lockedModal.ctaUnlock')}</span>
+                </button>
+              ) : (
+                !showProComingSoon && (
+                  <button
+                    type="button"
+                    onClick={() => setShowProComingSoon(true)}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition hover:bg-indigo-700 dark:bg-violet-600 dark:hover:bg-violet-500 cursor-pointer"
+                  >
+                    <Crown className="h-3.5 w-3.5" />
+                    <span>{t('roadmap.lockedModal.ctaPro')}</span>
+                  </button>
+                )
+              )}
+            </div>
           </div>
         </div>
       )}

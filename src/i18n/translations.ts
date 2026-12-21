@@ -106,6 +106,19 @@ const en = {
   'roadmap.empty.cta': 'Create your first goal',
   'roadmap.collapseGoal': 'Collapse sub-goals',
   'roadmap.expandGoal': 'Expand sub-goals',
+  'roadmap.lockedModal.proBadge': 'Khatwa Pro',
+  'roadmap.lockedModal.title': 'Unlock "{title}" Early',
+  'roadmap.lockedModal.subtitle':
+    'Just-in-Time Focus keeps future horizons locked until their period begins so you stay focused on today. Unlocking future goals early requires a Khatwa Pro subscription.',
+  'roadmap.lockedModal.benefitsHeading': 'Included with Khatwa Pro',
+  'roadmap.lockedModal.benefit1':
+    'Early unlock for future quarterly, monthly, and weekly roadmap horizons',
+  'roadmap.lockedModal.benefit2': 'Priority roadmap planning and flexible focus control',
+  'roadmap.lockedModal.ctaPro': 'Join Khatwa Pro',
+  'roadmap.lockedModal.ctaUnlock': 'Unlock Goal Now',
+  'roadmap.lockedModal.comingSoon':
+    'Khatwa Pro subscriptions are launching soon. Until then, this goal will unlock automatically when its period starts.',
+  'roadmap.lockedModal.gotIt': 'Got it',
   'plan.title': 'Plan',
   'plan.subtitle': 'Break your goals into daily steps.',
   'plan.splitMonth': 'Split Month → Weeks',
@@ -406,6 +419,20 @@ const fr: Dictionary = {
   'roadmap.empty.cta': 'Créer mon premier objectif',
   'roadmap.collapseGoal': 'Réduire les sous-objectifs',
   'roadmap.expandGoal': 'Développer les sous-objectifs',
+  'roadmap.lockedModal.proBadge': 'Khatwa Pro',
+  'roadmap.lockedModal.title': 'Débloquer « {title} » en avance',
+  'roadmap.lockedModal.subtitle':
+    'La concentration Just-in-Time garde les horizons futurs verrouillés jusqu’au début de leur période pour rester concentré sur aujourd’hui. Le déblocage anticipé nécessite un abonnement Khatwa Pro.',
+  'roadmap.lockedModal.benefitsHeading': 'Inclus dans Khatwa Pro',
+  'roadmap.lockedModal.benefit1':
+    'Déblocage anticipé des horizons trimestriels, mensuels et hebdomadaires',
+  'roadmap.lockedModal.benefit2':
+    'Planification prioritaire de la feuille de route et contrôle flexible du focus',
+  'roadmap.lockedModal.ctaPro': 'Rejoindre Khatwa Pro',
+  'roadmap.lockedModal.ctaUnlock': 'Débloquer l’objectif',
+  'roadmap.lockedModal.comingSoon':
+    'Les abonnements Khatwa Pro arrivent bientôt. En attendant, cet objectif se débloquera automatiquement au début de sa période.',
+  'roadmap.lockedModal.gotIt': 'Compris',
   'plan.title': 'Planning',
   'plan.subtitle': 'Découpez vos objectifs en étapes quotidiennes.',
   'plan.splitMonth': 'Découper le mois → semaines',
@@ -706,6 +733,20 @@ const ar: Dictionary = {
   'roadmap.empty.cta': 'أنشئ هدفك الأول',
   'roadmap.collapseGoal': 'طي الأهداف الفرعية',
   'roadmap.expandGoal': 'توسيع الأهداف الفرعية',
+  'roadmap.lockedModal.proBadge': 'خطوة برو',
+  'roadmap.lockedModal.title': 'فتح «{title}» مبكراً',
+  'roadmap.lockedModal.subtitle':
+    'يبقي التركيز في الوقت المناسب الأهداف المستقبلية مقفلة حتى يبدأ موعدها لتحافظ على تركيزك اليوم. يتطلب فتح الأهداف مبكراً اشتراك خطوة برو.',
+  'roadmap.lockedModal.benefitsHeading': 'يشمل اشتراك خطوة برو',
+  'roadmap.lockedModal.benefit1':
+    'فتح مبكر للأهداف الفصلية والشهرية والأسبوعية في خريطة الطريق',
+  'roadmap.lockedModal.benefit2':
+    'تخطيط متقدم لخريطة الطريق وتحكم مرن في أولويات التركيز',
+  'roadmap.lockedModal.ctaPro': 'اشترك في خطوة برو',
+  'roadmap.lockedModal.ctaUnlock': 'افتح الهدف الآن',
+  'roadmap.lockedModal.comingSoon':
+    'اشتراكات خطوة برو ستتوفر قريباً. حتى ذلك الحين، سيُفتح هذا الهدف تلقائياً عند بداية فترته.',
+  'roadmap.lockedModal.gotIt': 'حسناً',
   'plan.title': 'الخطة',
   'plan.subtitle': 'قسّم أهدافك إلى خطوات يومية.',
   'plan.splitMonth': 'تقسيم الشهر ← أسابيع',
