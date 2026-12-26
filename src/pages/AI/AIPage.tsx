@@ -1,27 +1,23 @@
-﻿import { useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sparkles,
-  Send,
-  CheckCircle2,
-  Circle,
   ArrowRight,
-  Check,
-  Plus,
-  Loader2,
-  Pencil,
+  Code2,
+  Compass,
+  Lightbulb,
+  Send,
+  Sparkles,
+  X,
 } from 'lucide-react';
+import { useI18n } from '../../i18n/useI18n';
+import type { BaseKey } from '../../i18n/translations';
 import {
   generateRoadmapDraft,
-  generateWeeklyReview,
   sendChatMessage,
   type AIChatMessage,
   type RoadmapDraftResult,
   type RoadmapHorizonDraft,
-  type WeeklyReviewResult,
 } from '../../services/khatwaAiService';
 import type { Goal, Task } from '../../types/khatwa';
-
-type AIView = 'assistant' | 'analysis' | 'draft' | 'review';
 
 interface AIPageProps {
   goals: Goal[];
@@ -29,6 +25,11 @@ interface AIPageProps {
   onAcceptRoadmap: (horizons: RoadmapHorizonDraft[]) => void;
   onApplyWeeklyAdjustments: (incompleteTueTaskIds: string[]) => void;
   onNotify: (msg: string) => void;
+}
+
+interface DialogueMessage extends AIChatMessage {
+  id: string;
+  textKey?: BaseKey;
 }
 
 const DEFAULT_DRAFT: RoadmapDraftResult = {
@@ -41,7 +42,8 @@ const DEFAULT_DRAFT: RoadmapDraftResult = {
       title: 'Build a successful software company',
       shortLabel: '5Y Vision',
       timeframe: '2026 - 2031',
-      description: 'Create a useful product, earn paying customers, and grow sustainably.',
+      description:
+        'Create a useful product, earn paying customers, and grow sustainably.',
     },
     {
       level: 'annual',
@@ -67,585 +69,561 @@ const DEFAULT_DRAFT: RoadmapDraftResult = {
   ],
 };
 
+const DEFAULT_METRICS = ['A product people use', 'Paying customers'];
+
 export function AIPage({
   goals,
-  tasks,
+  tasks: _tasks,
   onAcceptRoadmap,
-  onApplyWeeklyAdjustments,
-  onNotify,
+  onApplyWeeklyAdjustments: _onApplyWeeklyAdjustments,
+  onNotify: _onNotify,
 }: AIPageProps) {
+  const { t, lang } = useI18n();
   const activeVisionGoal = goals.find((g) => g.level === 'vision');
-  const activeMonthlyGoal = goals.find(
-    (g) => g.level === 'monthly' && g.status === 'active'
-  );
 
-  const [view, setView] = useState<AIView>('assistant');
   const [prompt, setPrompt] = useState('');
   const [goalText, setGoalText] = useState(
     activeVisionGoal?.title ?? 'Build a successful software company'
   );
   const [startingPoint, setStartingPoint] = useState('');
-  const [analysisInsight, setAnalysisInsight] = useState(
-    'Your goal is ambitious and meaningful. It needs measurable milestones before we can estimate a realistic path.'
-  );
-  const [messages, setMessages] = useState<AIChatMessage[]>([
+  const [messages, setMessages] = useState<DialogueMessage[]>([
     {
+      id: 'init-1',
       sender: 'ai',
       text: "Let's turn your long-term ambition into a realistic plan. What are you working toward?",
+      textKey: 'ai.initialMsg1',
     },
     {
+      id: 'init-2',
       sender: 'user',
       text: 'Build my own software company within 5 years.',
+      textKey: 'ai.initialMsg2',
     },
     {
+      id: 'init-3',
       sender: 'ai',
       text: 'Good direction. To make the roadmap useful, I need to understand your starting point. Where are you right now?',
+      textKey: 'ai.initialMsg3',
     },
   ]);
+
+  const [hasUserReplied, setHasUserReplied] = useState(false);
   const [chatLoading, setChatLoading] = useState(false);
-
-  const [metrics, setMetrics] = useState([
-    { id: 'm1', label: 'A product people use', checked: true },
-    { id: 'm2', label: 'Paying customers', checked: true },
-  ]);
-  const [newMetricText, setNewMetricText] = useState('');
-  const [showMetricInput, setShowMetricInput] = useState(false);
-
   const [draft, setDraft] = useState<RoadmapDraftResult>(DEFAULT_DRAFT);
   const [draftLoading, setDraftLoading] = useState(false);
-  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [showBlueprintInline, setShowBlueprintInline] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
 
-  const [reviewLoading, setReviewLoading] = useState(false);
-  const [customReview, setCustomReview] = useState<WeeklyReviewResult | null>(null);
+  const chatScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const completedCount = useMemo(
-    () => tasks.filter((t) => t.completed).length,
-    [tasks]
+  const quickReplies = useMemo(
+    () => [
+      {
+        id: 'idea',
+        icon: Lightbulb,
+        title: t('ai.choice.idea.title'),
+        hint: t('ai.choice.idea.hint'),
+        promptText: 'I have a business idea',
+      },
+      {
+        id: 'build',
+        icon: Code2,
+        title: t('ai.choice.build.title'),
+        hint: t('ai.choice.build.hint'),
+        promptText: 'I can already build projects',
+      },
+      {
+        id: 'basics',
+        icon: Compass,
+        title: t('ai.choice.basics.title'),
+        hint: t('ai.choice.basics.hint'),
+        promptText: "I'm learning the basics",
+      },
+    ],
+    [t]
   );
-  const incompleteTueTasks = useMemo(
-    () => tasks.filter((t) => t.dayKey === 'tue' && !t.completed),
-    [tasks]
-  );
-  const activeDaysCount = useMemo(() => {
-    const days = new Set(tasks.filter((t) => t.completed).map((t) => t.dayKey));
-    return days.size;
-  }, [tasks]);
 
-  const fallbackReview: WeeklyReviewResult = useMemo(() => {
-    const carriedCount = incompleteTueTasks.length;
-    const monthlyTitle = activeMonthlyGoal?.title ?? 'your monthly goal';
-    if (carriedCount === 0 && completedCount > 0) {
-      return {
-        headline: 'Strong momentum across your plan.',
-        summary: `You completed ${completedCount} tasks with zero Today carry-over. Your current pace leaves clean headroom for your next milestone.`,
-        suggestions: [
-          'Keep 3–4 focused priority tasks per day',
-          'Protect one 90-minute deep work block tomorrow',
-          'Preview your next milestone on the Roadmap',
-        ],
-        alignmentNote: `${monthlyTitle} is tracking right on pace.`,
-        source: 'fallback',
-      };
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
     }
+  }, [messages, chatLoading, showBlueprintInline]);
 
-    return {
-      headline:
-        carriedCount > 2
-          ? 'Your plan was slightly overloaded.'
-          : 'Steady progress with open items to carry forward.',
-      summary: `You completed ${completedCount} ${completedCount === 1 ? 'task' : 'tasks'}, and ${carriedCount} ${carriedCount === 1 ? 'task remains' : 'tasks remain'} open for Today. Rolling them cleanly to tomorrow keeps your cadence realistic.`,
-      suggestions: [
-        'Keep 3 priority tasks for tomorrow',
-        `Move ${carriedCount || 'remaining'} incomplete Today ${carriedCount === 1 ? 'task' : 'tasks'} to Wed (Dec 9)`,
-        'Protect one 90-minute focus block',
-      ],
-      alignmentNote: `This keeps ${monthlyTitle} on track.`,
-      source: 'fallback',
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsModalOpen(false);
     };
-  }, [completedCount, incompleteTueTasks.length, activeMonthlyGoal?.title]);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen]);
 
-  const activeReview = customReview ?? fallbackReview;
-
-  const handleSend = async (text: string) => {
-    const trimmed = text.trim();
+  const handleSend = async (rawText: string, displayLabel?: string) => {
+    const trimmed = rawText.trim();
     if (!trimmed || chatLoading) return;
 
-    const updatedHistory: AIChatMessage[] = [
-      ...messages,
-      { sender: 'user', text: trimmed },
-    ];
-    setMessages(updatedHistory);
+    const visibleUserText = (displayLabel ?? trimmed).trim();
+    const userMsg: DialogueMessage = {
+      id: `user-${Date.now()}`,
+      sender: 'user',
+      text: visibleUserText,
+    };
+
+    const nextHistory: DialogueMessage[] = [...messages, userMsg];
+    setMessages(nextHistory);
     setPrompt('');
-    setStartingPoint(trimmed);
+    setHasUserReplied(true);
+    setStartingPoint(visibleUserText);
     setChatLoading(true);
 
+    let effectiveGoal = goalText;
+
     try {
+      const apiHistory: AIChatMessage[] = nextHistory.map((m) => ({
+        sender: m.sender,
+        text: m.textKey ? t(m.textKey) : m.text,
+      }));
+
       const res = await sendChatMessage({
         message: trimmed,
-        history: updatedHistory,
+        history: apiHistory,
         goalContext: goalText,
       });
 
-      setMessages((prev) => [...prev, { sender: 'ai', text: res.reply }]);
       if (res.detectedGoal) {
+        effectiveGoal = res.detectedGoal;
         setGoalText(res.detectedGoal);
       }
-      if (res.insight) {
-        setAnalysisInsight(res.insight);
+
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: 'ai',
+          text: res.reply,
+        },
+      ]);
+
+      setDraftLoading(true);
+      try {
+        const generated = await generateRoadmapDraft({
+          goalText: effectiveGoal,
+          metrics: DEFAULT_METRICS,
+          startingPoint: visibleUserText,
+        });
+        setDraft(generated);
+        setShowBlueprintInline(true);
+      } finally {
+        setDraftLoading(false);
       }
     } finally {
       setChatLoading(false);
     }
   };
 
-  const handleAddMetric = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newMetricText.trim();
-    if (!trimmed) return;
-
-    setMetrics((prev) => [
-      ...prev,
-      { id: `m-${Date.now()}`, label: trimmed, checked: true },
-    ]);
-    setNewMetricText('');
-    setShowMetricInput(false);
-  };
-
-  const handleBuildRoadmap = async () => {
-    if (draftLoading) return;
-    setDraftLoading(true);
-    setEditingIndex(null);
-
-    try {
-      const selectedMetrics = metrics
-        .filter((m) => m.checked)
-        .map((m) => m.label);
-
-      const generated = await generateRoadmapDraft({
-        goalText,
-        metrics: selectedMetrics,
-        startingPoint,
-      });
-
-      setDraft(generated);
-      setView('draft');
-    } finally {
-      setDraftLoading(false);
-    }
-  };
-
-  const handleOpenWeeklyReview = async () => {
-    setView('review');
-    setReviewLoading(true);
-    try {
-      const goalsSummary = goals
-        .filter((g) => g.status === 'active')
-        .map((g) => `${g.shortLabel}: ${g.title} (${g.progress}%)`)
-        .join(' | ');
-
-      const result = await generateWeeklyReview({
-        completedCount,
-        carriedOverCount: incompleteTueTasks.length,
-        activeDays: activeDaysCount,
-        incompleteTaskTitles: incompleteTueTasks.map((t) => t.title),
-        goalsSummary,
-        activeMonthlyTitle: activeMonthlyGoal?.title,
-      });
-
-      setCustomReview(result);
-    } finally {
-      setReviewLoading(false);
-    }
-  };
-
-  const handleTabClick = (nextView: AIView) => {
-    if (nextView === 'review') {
-      void handleOpenWeeklyReview();
-      return;
-    }
-    setView(nextView);
-  };
-
-  const handleUpdateHorizon = (
-    index: number,
-    field: 'title' | 'description',
-    value: string
-  ) => {
-    setDraft((prev) => ({
-      ...prev,
-      horizons: prev.horizons.map((h, i) =>
-        i === index ? { ...h, [field]: value } : h
-      ),
-    }));
-  };
+  const visionHorizon =
+    draft.horizons.find((h) => h.level === 'vision') ?? draft.horizons[0];
+  const annualHorizon = draft.horizons.find((h) => h.level === 'annual');
+  const monthlyHorizon = draft.horizons.find((h) => h.level === 'monthly');
+  const weeklyHorizon = draft.horizons.find((h) => h.level === 'weekly');
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-2xs">
-        {[
-          { id: 'assistant', label: '1. AI Assistant' },
-          { id: 'analysis', label: '2. Goal Analysis' },
-          { id: 'draft', label: '3. Roadmap Draft' },
-          { id: 'review', label: '4. Weekly Review' },
-        ].map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => handleTabClick(tab.id as AIView)}
-            className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition cursor-pointer ${
-              view === tab.id
-                ? 'bg-indigo-600 text-white'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+    <div
+      className={`relative flex-1 flex flex-col ${
+        lang === 'ar' ? 'font-arabic' : ''
+      }`}
+    >
+      {/* Atmospheric Ambient Stage (pointer-events-none, behind page content) */}
+      <div className="ambient-stage" aria-hidden="true">
+        <div className="bloom-emerald" />
+        <div className="bloom-violet" />
+        <div className="bloom-indigo-right" />
+        <div className="noise-overlay" />
       </div>
 
-      {view === 'assistant' && (
-        <div className="space-y-5">
-          <header>
-            <p className="text-xs font-semibold text-indigo-600">Khatwa • AI</p>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">AI Assistant</h1>
-            <p className="mt-1 text-sm text-slate-500">A planning partner that thinks ahead.</p>
-          </header>
-
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-600">
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>Proactive planning is on</span>
-          </div>
-
-          <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-5 shadow-2xs">
-            {messages.map((msg, i) => (
-              <div
-                key={i}
-                className={`rounded-2xl p-3.5 text-sm ${
-                  msg.sender === 'user'
-                    ? 'ml-auto max-w-md bg-indigo-50 text-indigo-950'
-                    : 'max-w-lg bg-slate-50 text-slate-800'
-                }`}
-              >
-                <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                  {msg.sender === 'user' ? 'My Goal' : 'Khatwa AI'}
-                </p>
-                <p>{msg.text}</p>
-              </div>
-            ))}
-
-            {chatLoading && (
-              <div className="flex max-w-lg items-center gap-2 rounded-2xl bg-slate-50 p-3.5 text-xs font-medium text-slate-500">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-indigo-600" />
-                <span>Thinking through your plan...</span>
-              </div>
-            )}
-
-            <div className="flex flex-wrap gap-2 pt-2">
-              {[
-                "I'm learning the basics",
-                'I can already build projects',
-                'I have a business idea',
-              ].map((chip) => (
-                <button
-                  key={chip}
-                  disabled={chatLoading}
-                  onClick={() => void handleSend(chip)}
-                  className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-indigo-300 hover:bg-indigo-50 disabled:opacity-50 cursor-pointer"
-                >
-                  {chip}
-                </button>
-              ))}
+      {/* Pure Conversation-First Workspace */}
+      <div className="relative z-10 w-full max-w-[820px] mx-auto flex-1 flex flex-col justify-between min-h-[calc(100vh-5rem)]">
+        {/* Centered Ambient Hero Header */}
+        <header className="relative text-center pt-2 sm:pt-4 pb-6 sm:pb-8">
+          <div className="hero-halo" aria-hidden="true" />
+          <div className="relative z-10 flex flex-col items-center">
+            <div className="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full glass-subtle mb-4">
+              <span className="text-[11.5px] font-semibold tracking-wide text-indigo-600 dark:text-violet-200">
+                {t('ai.eyebrowBrand')}
+              </span>
+              <span className="w-px h-3 bg-slate-300 dark:bg-white/15" />
+              <span className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-700 dark:text-white/90">
+                <span className="relative flex h-1.5 w-1.5">
+                  <span className="live-dot-ring absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-400" />
+                </span>
+                <span>{t('ai.proactiveOn')}</span>
+              </span>
             </div>
-          </div>
 
+            <h1 className="font-display text-[34px] sm:text-[42px] font-bold tracking-tight leading-none bg-gradient-to-b from-slate-900 via-slate-800 to-indigo-700 dark:from-white dark:via-white dark:to-violet-200/80 bg-clip-text text-transparent mb-2.5">
+              {t('ai.title')}
+            </h1>
+            <p className="text-[15px] text-slate-600 dark:text-slate-400 max-w-md">
+              {t('ai.subtitle')}
+            </p>
+          </div>
+        </header>
+
+        {/* Floating Dialogue Stream */}
+        <div
+          ref={chatScrollRef}
+          className="flex-1 space-y-6 pb-8 overflow-y-auto"
+        >
+          {messages.map((msg) => {
+            const displayText = msg.textKey ? t(msg.textKey) : msg.text;
+            if (msg.sender === 'ai') {
+              return (
+                <div
+                  key={msg.id}
+                  className="group flex items-start gap-3.5 max-w-[92%] sm:max-w-[82%] fade-in-up"
+                >
+                  <div className="ai-orb w-8 h-8 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white">
+                    <Sparkles className="w-4 h-4" />
+                  </div>
+                  <div className="border-s border-transparent group-hover:border-violet-400/40 ps-3.5 -ms-1 transition-colors">
+                    <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-indigo-600 dark:text-violet-300/90 mb-1.5">
+                      {t('ai.senderAi')}
+                    </div>
+                    <p
+                      dir="auto"
+                      className="text-[15.5px] leading-[1.68] text-slate-800 dark:text-white/95 m-0 [unicode-bidi:plaintext]"
+                    >
+                      {displayText}
+                    </p>
+                  </div>
+                </div>
+              );
+            }
+
+            return (
+              <div key={msg.id} className="flex flex-col items-end fade-in-up">
+                <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-indigo-600/80 dark:text-indigo-200/75 mb-1.5 me-2">
+                  {t('ai.senderUser')}
+                </div>
+                <div className="my-goal-bubble max-w-[86%] sm:max-w-[74%] rounded-[22px] rounded-se-md px-5 py-3.5 text-[15px] leading-relaxed text-slate-900 dark:text-white font-medium">
+                  <p dir="auto" className="m-0 [unicode-bidi:plaintext]">
+                    {displayText}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
+
+          {(chatLoading || draftLoading) && (
+            <div className="flex items-start gap-3 fade-in-up">
+              <div className="ai-orb w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 text-white">
+                <Sparkles className="w-3.5 h-3.5" />
+              </div>
+              <div className="pt-1">
+                <div className="text-[10.5px] font-semibold tracking-[0.12em] uppercase text-indigo-600 dark:text-violet-300/90 mb-1.5">
+                  {t('ai.senderAi')}
+                </div>
+                <div className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl glass-subtle">
+                  <span className="typing-dot w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-violet-300" />
+                  <span className="typing-dot w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-violet-300" />
+                  <span className="typing-dot w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-violet-300" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 3 Tactile Quick-Reply Choice Cards */}
+          {!hasUserReplied && !chatLoading && (
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 sm:ps-11 fade-in-up">
+              {quickReplies.map((q) => {
+                const Icon = q.icon;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    disabled={chatLoading}
+                    onClick={() => void handleSend(q.promptText, q.title)}
+                    className="choice-card text-start rounded-2xl p-4 flex flex-col gap-2.5 group cursor-pointer disabled:opacity-50"
+                  >
+                    <div className="w-8 h-8 rounded-xl bg-indigo-500/10 dark:bg-violet-500/15 border border-indigo-400/20 dark:border-violet-300/20 flex items-center justify-center text-indigo-600 dark:text-violet-300 group-hover:text-white group-hover:bg-indigo-600 dark:group-hover:bg-violet-500/35 transition-colors">
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <div
+                        dir="auto"
+                        className="text-[13.5px] font-semibold text-slate-900 dark:text-white leading-snug mb-0.5 [unicode-bidi:plaintext]"
+                      >
+                        {q.title}
+                      </div>
+                      <div
+                        dir="auto"
+                        className="text-[11.5px] text-slate-500 dark:text-slate-400 group-hover:text-indigo-600 dark:group-hover:text-violet-200/80 transition-colors [unicode-bidi:plaintext]"
+                      >
+                        {q.hint}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Inline "Blueprint Ready" Artifact Card */}
+          {showBlueprintInline && !chatLoading && !draftLoading && (
+            <div className="sm:ps-11 fade-in-up">
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => setIsModalOpen(true)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setIsModalOpen(true);
+                  }
+                }}
+                className="glass-panel cursor-pointer rounded-2xl p-5 border-violet-400/25 hover:border-violet-400/50 transition-all group"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3.5">
+                  <div className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-violet-200">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                    <span>{t('ai.blueprint.ready')}</span>
+                  </div>
+                  <span className="text-[12px] font-medium text-indigo-600 dark:text-violet-300 group-hover:text-indigo-800 dark:group-hover:text-white inline-flex items-center gap-1.5 transition-colors">
+                    <span>{t('ai.blueprint.openPreview')}</span>
+                    <ArrowRight className="w-3.5 h-3.5 rtl:-scale-x-100" />
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-[12.5px]">
+                  <div className="rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.06] dark:border-white/[0.06] p-3">
+                    <div className="text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5">
+                      {t('ai.blueprint.vision')}
+                    </div>
+                    <div
+                      dir="auto"
+                      className="font-semibold text-slate-900 dark:text-white truncate [unicode-bidi:plaintext]"
+                    >
+                      {visionHorizon?.title ?? goalText}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.06] dark:border-white/[0.06] p-3">
+                    <div className="text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5">
+                      {t('ai.blueprint.horizon')}
+                    </div>
+                    <div
+                      dir="auto"
+                      className="font-semibold text-slate-800 dark:text-white/90 truncate [unicode-bidi:plaintext]"
+                    >
+                      {visionHorizon?.timeframe ?? '2026 - 2031'}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.06] dark:border-white/[0.06] p-3">
+                    <div className="text-[10.5px] uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-0.5">
+                      {t('ai.blueprint.month1Focus')}
+                    </div>
+                    <div
+                      dir="auto"
+                      className="font-semibold text-emerald-600 dark:text-emerald-300 truncate [unicode-bidi:plaintext]"
+                    >
+                      {monthlyHorizon?.title ?? draft.summary}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Anchored Floating Command Dock */}
+        <div className="pt-2 pb-1 mt-auto">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void handleSend(prompt);
             }}
-            className="flex items-center gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs"
+            className="composer-shell rounded-[20px] p-2.5 ps-4 flex items-center gap-3"
           >
+            <Sparkles className="w-4 h-4 text-indigo-500 dark:text-violet-300/85 shrink-0" />
             <input
               type="text"
+              dir="auto"
+              autoComplete="off"
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Describe your goal or ask Khatwa anything..."
-              className="flex-1 px-3 py-2 text-sm outline-none"
+              placeholder={t('ai.inputPlaceholder')}
+              className="flex-1 bg-transparent border-0 outline-none text-[14px] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-400/80 min-w-0 py-1.5 [unicode-bidi:plaintext]"
             />
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.09] text-[10.5px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+              {t('ai.enterHint')}
+            </span>
             <button
               type="submit"
               disabled={chatLoading || !prompt.trim()}
-              className="flex h-10 w-10 items-center justify-center rounded-xl bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              aria-label={t('ai.sendAria')}
+              className="btn-electric w-10 h-10 rounded-[14px] flex items-center justify-center text-white shrink-0 disabled:opacity-45 cursor-pointer"
             >
-              <Send className="h-4 w-4" />
+              <Send className="w-4 h-4 rtl:-scale-x-100" />
             </button>
           </form>
+          <p className="text-center text-[11.5px] text-slate-500 dark:text-slate-400/80 mt-2.5">
+            {t('ai.composerCaption')}
+          </p>
         </div>
-      )}
+      </div>
 
-      {view === 'analysis' && (
-        <div className="space-y-4">
-          <header>
-            <p className="text-xs font-semibold text-indigo-600">Khatwa • AI</p>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Understand your goal</h1>
-            <p className="mt-1 text-sm text-slate-500">A clearer goal creates a stronger plan.</p>
-          </header>
-
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-2">
-            <label
-              htmlFor="goal-analysis-input"
-              className="block text-[11px] font-bold tracking-wider text-slate-400 uppercase"
-            >
-              5-YEAR VISION
-            </label>
-            <input
-              id="goal-analysis-input"
-              type="text"
-              value={goalText}
-              onChange={(e) => setGoalText(e.target.value)}
-              placeholder="Enter your long-term goal..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-2 text-base font-bold text-slate-900 outline-none transition focus:border-indigo-600 focus:bg-white"
-            />
-            <p className="text-xs text-slate-500">
-              Edit your vision directly or refine it in AI Assistant before generating your roadmap.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
-            <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-600">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Khatwa insight</span>
-            </div>
-            <p className="mt-1.5 text-sm text-slate-800">{analysisInsight}</p>
-            <div className="mt-3 flex gap-2">
-              <span className="rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-600">
-                LONG-TERM
-              </span>
-              <span className="rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-indigo-600">
-                NEEDS MILESTONES
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Define outcomes you can verify.</h3>
-              <button
-                type="button"
-                onClick={() => setShowMetricInput((prev) => !prev)}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                <span>Add metric</span>
-              </button>
-            </div>
-
-            {metrics.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() =>
-                  setMetrics((prev) =>
-                    prev.map((item) =>
-                      item.id === m.id ? { ...item, checked: !item.checked } : item
-                    )
-                  )
-                }
-                className="flex w-full items-center justify-between rounded-xl border border-slate-100 p-2.5 text-left text-sm transition hover:border-slate-200 cursor-pointer"
-              >
-                <span className="flex items-center gap-2 font-medium text-slate-800">
-                  {m.checked ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  ) : (
-                    <Circle className="h-4 w-4 text-slate-300" />
-                  )}
-                  {m.label}
-                </span>
-                <span className="text-xs font-semibold text-emerald-600">
-                  {m.checked ? 'Included' : 'Tap to include'}
-                </span>
-              </button>
-            ))}
-
-            {showMetricInput && (
-              <form onSubmit={handleAddMetric} className="flex gap-2 pt-1">
-                <input
-                  type="text"
-                  value={newMetricText}
-                  onChange={(e) => setNewMetricText(e.target.value)}
-                  placeholder="e.g., 10 active beta testers"
-                  className="flex-1 rounded-xl border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-indigo-600"
-                />
-                <button
-                  type="submit"
-                  className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-                >
-                  Add
-                </button>
-              </form>
-            )}
-          </div>
-
-          <button
-            type="button"
-            disabled={draftLoading || !goalText.trim()}
-            onClick={() => void handleBuildRoadmap()}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-3.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+      {/* Blueprint Preview Modal */}
+      {isModalOpen && (
+        <div
+          onClick={() => setIsModalOpen(false)}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 dark:bg-black/70 backdrop-blur-md"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="glass-panel rounded-3xl max-w-xl w-full p-6 sm:p-7 relative fade-in-up border border-slate-200 dark:border-white/15"
           >
-            {draftLoading && <Loader2 className="h-4 w-4 animate-spin" />}
-            <span>{draftLoading ? 'Building your roadmap...' : 'Build my roadmap'}</span>
-          </button>
-        </div>
-      )}
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(false)}
+              aria-label={t('common.close')}
+              className="absolute top-5 end-5 w-8 h-8 rounded-full bg-slate-900/[0.05] dark:bg-white/[0.06] hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.12] flex items-center justify-center text-slate-600 dark:text-slate-400 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
 
-      {view === 'draft' && (
-        <div className="space-y-4">
-          <header>
-            <p className="text-xs font-semibold text-indigo-600">Khatwa • AI</p>
-            <h1 className="text-3xl font-bold tracking-tight text-slate-900">Your 4-horizon direction</h1>
-            <p className="mt-1 text-sm text-slate-500">A custom draft, built around your goal.</p>
-          </header>
+            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-indigo-500/10 dark:bg-violet-500/15 border border-indigo-400/25 dark:border-violet-400/25 text-[11px] font-medium text-indigo-700 dark:text-violet-200 mb-3">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <span>{t('ai.modal.badge')}</span>
+            </div>
 
-          <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-5">
-            <p className="text-[11px] font-bold tracking-wider text-indigo-600 uppercase">
-              AI-GENERATED DRAFT
+            <h3
+              dir="auto"
+              className="font-display text-xl font-bold text-slate-900 dark:text-white mb-1 [unicode-bidi:plaintext]"
+            >
+              {draft.summary}
+            </h3>
+            <p className="text-[13px] text-slate-600 dark:text-slate-400 mb-5">
+              {t('ai.modal.subtitle')}
             </p>
-            <h2 className="mt-1 text-lg font-bold text-slate-900">{draft.summary}</h2>
-            <p className="text-xs text-slate-500">{draft.insight}</p>
-          </div>
 
-          <div className="space-y-2.5">
-            {draft.horizons.map((item, idx) => {
-              const isEditing = editingIndex === idx;
-              const stepNum = String(idx + 1).padStart(2, '0');
-
-              return (
-                <div key={`${item.level}-${idx}`} className="rounded-2xl border border-slate-200/90 bg-white p-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 text-xs font-bold text-indigo-600">
-                      <span>{stepNum}</span>
-                      <span className="text-slate-400 uppercase">{item.level}</span>
-                      <span className="text-slate-400">• {item.timeframe}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setEditingIndex(isEditing ? null : idx)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
-                    >
-                      <Pencil className="h-3 w-3" />
-                      <span>{isEditing ? 'Done' : 'Edit milestone'}</span>
-                    </button>
-                  </div>
-
-                  {isEditing ? (
-                    <div className="mt-2.5 space-y-2">
-                      <input
-                        type="text"
-                        value={item.title}
-                        onChange={(e) => handleUpdateHorizon(idx, 'title', e.target.value)}
-                        className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-900 outline-none focus:border-indigo-600"
-                      />
-                      <input
-                        type="text"
-                        value={item.description}
-                        onChange={(e) =>
-                          handleUpdateHorizon(idx, 'description', e.target.value)
-                        }
-                        className="w-full rounded-xl border border-slate-300 px-3 py-1.5 text-xs text-slate-600 outline-none focus:border-indigo-600"
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      <p className="mt-1.5 text-sm font-bold text-slate-900">{item.title}</p>
-                      <p className="mt-1 text-xs text-slate-600">{item.description}</p>
-                    </>
-                  )}
+            <div className="space-y-3">
+              {/* Vision */}
+              <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.035] border border-slate-900/[0.07] dark:border-white/[0.08] p-4">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-indigo-600 dark:text-violet-300 mb-1">
+                  {t('ai.modal.visionLabel')}
                 </div>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-col gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => onAcceptRoadmap(draft.horizons)}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-3.5 text-sm font-semibold text-white hover:bg-indigo-700 cursor-pointer"
-            >
-              <span>Accept roadmap</span>
-              <ArrowRight className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setView('assistant')}
-              className="w-full rounded-2xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              Adjust with AI
-            </button>
-          </div>
-        </div>
-      )}
-
-      {view === 'review' && (
-        <div className="space-y-4">
-          <header className="flex items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold text-indigo-600">Khatwa • AI</p>
-              <h1 className="text-3xl font-bold tracking-tight text-slate-900">Weekly review</h1>
-              <p className="mt-1 text-sm text-slate-500">A useful reset, not a judgement.</p>
-            </div>
-            {reviewLoading && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-600">
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                <span>Analyzing...</span>
-              </span>
-            )}
-          </header>
-
-          <div className="grid grid-cols-3 gap-3 rounded-2xl border border-slate-200/90 bg-white p-5 text-center">
-            <div>
-              <p className="text-2xl font-bold text-emerald-600">{completedCount}</p>
-              <p className="text-xs text-slate-500">Tasks done</p>
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-indigo-600">{incompleteTueTasks.length}</p>
-              <p className="text-xs text-slate-500">Carried over</p>
-            </div>
-            <div>
-              <p className="text-2xl font-bold text-slate-900">{activeDaysCount}</p>
-              <p className="text-xs text-slate-500">Days active</p>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5">
-            <h2 className="text-base font-bold text-slate-900">{activeReview.headline}</h2>
-            <p className="mt-1 text-xs text-slate-600">{activeReview.summary}</p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 space-y-2.5">
-            <h3 className="text-sm font-bold text-slate-900">Make next week more realistic</h3>
-            {activeReview.suggestions.map((tip) => (
-              <div key={tip} className="flex items-center gap-2 text-xs font-medium text-slate-700">
-                <Check className="h-4 w-4 shrink-0 text-emerald-600" />
-                <span>{tip}</span>
+                <div
+                  dir="auto"
+                  className="text-[14.5px] font-semibold text-slate-900 dark:text-white [unicode-bidi:plaintext]"
+                >
+                  {visionHorizon?.title ?? goalText}
+                </div>
+                {visionHorizon?.description && (
+                  <p
+                    dir="auto"
+                    className="mt-1 text-[12.5px] text-slate-600 dark:text-slate-400 [unicode-bidi:plaintext]"
+                  >
+                    {visionHorizon.description}
+                  </p>
+                )}
               </div>
-            ))}
-            <div className="mt-3 rounded-xl bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700">
-              {activeReview.alignmentNote}
+
+              {/* Starting Point + Horizon */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.06] dark:border-white/[0.07] p-3.5">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                    {t('ai.modal.startingPoint')}
+                  </div>
+                  <div
+                    dir="auto"
+                    className="text-[13px] font-medium text-emerald-600 dark:text-emerald-300 [unicode-bidi:plaintext]"
+                  >
+                    {startingPoint || t('ai.modal.inDiscovery')}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-slate-900/[0.03] dark:bg-white/[0.03] border border-slate-900/[0.06] dark:border-white/[0.07] p-3.5">
+                  <div className="text-[10.5px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                    {t('ai.modal.horizonLabel')}
+                  </div>
+                  <div
+                    dir="auto"
+                    className="text-[13px] font-medium text-slate-800 dark:text-white/90 [unicode-bidi:plaintext]"
+                  >
+                    {visionHorizon?.timeframe ?? '2026 - 2031'}
+                  </div>
+                </div>
+              </div>
+
+              {/* Highlighted Month 1 Focus + Weekly/Annual Breakdown */}
+              <div className="rounded-2xl bg-indigo-500/[0.07] dark:bg-violet-500/[0.09] border border-indigo-400/25 dark:border-violet-400/25 p-4">
+                <div className="text-[10.5px] font-semibold uppercase tracking-wider text-indigo-700 dark:text-violet-200 mb-1">
+                  {t('ai.modal.month1Heading')}
+                </div>
+                <div
+                  dir="auto"
+                  className="text-[13.5px] font-semibold text-slate-900 dark:text-white mb-2 [unicode-bidi:plaintext]"
+                >
+                  {monthlyHorizon?.title ?? draft.summary}
+                </div>
+                <ul className="space-y-1.5 text-[12.5px] text-slate-700 dark:text-slate-400">
+                  {annualHorizon && (
+                    <li className="flex items-start gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-violet-400 mt-1.5 shrink-0" />
+                      <span dir="auto" className="[unicode-bidi:plaintext]">
+                        <strong className="font-semibold text-slate-900 dark:text-white">
+                          {annualHorizon.shortLabel}:
+                        </strong>{' '}
+                        {annualHorizon.title}
+                      </span>
+                    </li>
+                  )}
+                  {monthlyHorizon?.description && (
+                    <li className="flex items-start gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 dark:bg-violet-400 mt-1.5 shrink-0" />
+                      <span dir="auto" className="[unicode-bidi:plaintext]">
+                        {monthlyHorizon.description}
+                      </span>
+                    </li>
+                  )}
+                  {weeklyHorizon && (
+                    <li className="flex items-start gap-2">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400 mt-1.5 shrink-0" />
+                      <span dir="auto" className="[unicode-bidi:plaintext]">
+                        <strong className="font-semibold text-slate-900 dark:text-white">
+                          {weeklyHorizon.shortLabel || t('ai.modal.weekAction')}:
+                        </strong>{' '}
+                        {weeklyHorizon.title}
+                      </span>
+                    </li>
+                  )}
+                </ul>
+              </div>
+            </div>
+
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="px-4 py-2 rounded-xl text-[13px] font-medium text-slate-700 dark:text-slate-400 bg-slate-900/[0.05] dark:bg-white/[0.05] hover:bg-slate-900/[0.1] dark:hover:bg-white/[0.1] border border-slate-900/[0.08] dark:border-white/[0.08] cursor-pointer"
+              >
+                {t('common.close')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onAcceptRoadmap(draft.horizons);
+                  setIsModalOpen(false);
+                }}
+                className="btn-electric px-4 py-2 rounded-xl text-[13px] font-semibold text-white cursor-pointer"
+              >
+                {t('ai.modal.saveBtn')}
+              </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (incompleteTueTasks.length === 0) {
-                onNotify('All Today tasks are already complete or scheduled ahead!');
-                return;
-              }
-              onApplyWeeklyAdjustments(incompleteTueTasks.map((t) => t.id));
-            }}
-            className="w-full rounded-2xl bg-indigo-600 py-3.5 text-sm font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
-          >
-            Apply suggested changes
-          </button>
         </div>
       )}
     </div>
