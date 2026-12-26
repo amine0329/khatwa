@@ -14,8 +14,10 @@ import {
   X,
 } from 'lucide-react';
 import { useI18n } from '../../i18n/useI18n';
+import type { BaseKey } from '../../i18n/translations';
 import { WeeklyReviewCard } from '../../components/insights/WeeklyReviewCard';
 import {
+  getLocalizedLifeAreaName,
   LIFE_AREA_COLOR_CLASSES,
   LIFE_AREA_ICONS,
 } from '../../utils/lifeAreaMeta';
@@ -75,13 +77,17 @@ function endOfDay(d: Date): Date {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
 }
 
-function formatRangeDate(d: Date): string {
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function formatRangeDate(d: Date, dateLocale: string): string {
+  return d.toLocaleDateString(dateLocale, { month: 'short', day: 'numeric' });
 }
+
+type TranslateFn = (key: BaseKey, params?: Record<string, string | number> & { count?: number }) => string;
 
 function computeTimeframeWindow(
   granularity: TimeframeGranularity,
   offset: number,
+  dateLocale: string,
+  t: TranslateFn,
   anchor: Date = new Date()
 ): DateRangeWindow {
   if (granularity === 'W') {
@@ -108,14 +114,14 @@ function computeTimeframeWindow(
       monday.getDate() - 1
     );
 
-    const dayLabels = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const buckets = dayLabels.map((lbl, i) => {
+    const dayFmt = new Intl.DateTimeFormat(dateLocale, { weekday: 'short' });
+    const buckets = Array.from({ length: 7 }, (_, i) => {
       const d = new Date(
         monday.getFullYear(),
         monday.getMonth(),
         monday.getDate() + i
       );
-      return { label: lbl, start: startOfDay(d), end: endOfDay(d) };
+      return { label: dayFmt.format(d), start: startOfDay(d), end: endOfDay(d) };
     });
 
     return {
@@ -123,7 +129,7 @@ function computeTimeframeWindow(
       end: endOfDay(sunday),
       prevStart: startOfDay(prevMonday),
       prevEnd: endOfDay(prevSunday),
-      label: `${formatRangeDate(monday)} – ${formatRangeDate(sunday)}, ${sunday.getFullYear()}`,
+      label: `${formatRangeDate(monday, dateLocale)} – ${formatRangeDate(sunday, dateLocale)}, ${sunday.getFullYear()}`,
       buckets,
     };
   }
@@ -171,7 +177,7 @@ function computeTimeframeWindow(
       end: endOfDay(monthEnd),
       prevStart: startOfDay(prevStart),
       prevEnd: endOfDay(prevEnd),
-      label: monthStart.toLocaleDateString('en-US', {
+      label: monthStart.toLocaleDateString(dateLocale, {
         month: 'long',
         year: 'numeric',
       }),
@@ -199,7 +205,7 @@ function computeTimeframeWindow(
         bStart.getDate() + 6
       );
       buckets.push({
-        label: `W${w + 1}`,
+        label: t('insights.weekShort', { num: w + 1 }),
         start: startOfDay(bStart),
         end: endOfDay(bEnd > qEnd ? qEnd : bEnd),
       });
@@ -210,7 +216,7 @@ function computeTimeframeWindow(
       end: endOfDay(qEnd),
       prevStart: startOfDay(prevQStart),
       prevEnd: endOfDay(prevQEnd),
-      label: `Q${q + 1} ${year}`,
+      label: t('insights.quarterLabel', { q: q + 1, year }),
       buckets,
     };
   }
@@ -221,22 +227,9 @@ function computeTimeframeWindow(
   const prevYStart = new Date(year - 1, 0, 1);
   const prevYEnd = new Date(year - 1, 11, 31);
 
-  const monthNames = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'May',
-    'Jun',
-    'Jul',
-    'Aug',
-    'Sep',
-    'Oct',
-    'Nov',
-    'Dec',
-  ];
-  const buckets = monthNames.map((mName, idx) => ({
-    label: mName,
+  const monthFmt = new Intl.DateTimeFormat(dateLocale, { month: 'short' });
+  const buckets = Array.from({ length: 12 }, (_, idx) => ({
+    label: monthFmt.format(new Date(year, idx, 1)),
     start: startOfDay(new Date(year, idx, 1)),
     end: endOfDay(new Date(year, idx + 1, 0)),
   }));
@@ -251,7 +244,7 @@ function computeTimeframeWindow(
   };
 }
 
-function formatCountdown(targetDate?: string): string | null {
+function formatCountdown(targetDate: string | undefined, t: TranslateFn): string | null {
   if (!targetDate) return null;
   const parts = targetDate.split('-').map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
@@ -261,11 +254,11 @@ function formatCountdown(targetDate?: string): string | null {
     (target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
   );
 
-  if (diffDays < 0) return 'Past due';
-  if (diffDays === 0) return 'Due today';
-  if (diffDays < 14) return `${diffDays}d left`;
+  if (diffDays < 0) return t('insights.countdown.pastDue');
+  if (diffDays === 0) return t('insights.countdown.dueToday');
+  if (diffDays < 14) return t('insights.countdown.daysLeft', { count: diffDays });
   const weeks = Math.ceil(diffDays / 7);
-  return `${weeks}w left`;
+  return t('insights.countdown.weeksLeft', { count: weeks });
 }
 
 function formatMetricNumber(val: number): string {
@@ -275,9 +268,11 @@ function formatMetricNumber(val: number): string {
 function TrendAreaChart({
   values,
   goalId,
+  ariaLabel,
 }: {
   values: number[];
   goalId: string;
+  ariaLabel: string;
 }) {
   const width = 280;
   const height = 76;
@@ -309,7 +304,7 @@ function TrendAreaChart({
       viewBox={`0 0 ${width} ${height}`}
       className="h-20 w-full overflow-visible"
       role="img"
-      aria-label="Goal progress trend chart"
+      aria-label={ariaLabel}
     >
       <defs>
         <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
@@ -376,7 +371,13 @@ export function InsightsPage({
   onAddMetricGoal,
   onOpenQuickAdd,
 }: InsightsPageProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const dateLocale =
+    lang === 'ar'
+      ? 'ar-u-ca-gregory-nu-latn'
+      : lang === 'fr'
+        ? 'fr-FR'
+        : 'en-US';
   const [granularity, setGranularity] = useState<TimeframeGranularity>('W');
   const [rangeOffset, setRangeOffset] = useState(0);
 
@@ -406,8 +407,8 @@ export function InsightsPage({
   }, [isAddModalOpen]);
 
   const windowRange = useMemo(
-    () => computeTimeframeWindow(granularity, rangeOffset),
-    [granularity, rangeOffset]
+    () => computeTimeframeWindow(granularity, rangeOffset, dateLocale, t),
+    [granularity, rangeOffset, dateLocale, t]
   );
 
   const quantitativeGoals = useMemo(
@@ -560,7 +561,7 @@ export function InsightsPage({
                   : 'text-slate-500 hover:text-slate-900'
               }`}
             >
-              {key}
+              {t(`insights.granularity.${key}`)}
             </button>
           ))}
         </div>
@@ -573,16 +574,16 @@ export function InsightsPage({
             <button
               type="button"
               onClick={() => setRangeOffset((prev) => prev - 1)}
-              aria-label="Previous period"
+              aria-label={t('insights.prevPeriod')}
               className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white hover:text-slate-900 cursor-pointer"
             >
-              <ChevronLeft className="h-3.5 w-3.5" />
+              <ChevronLeft className="h-3.5 w-3.5 rtl:-scale-x-100" />
             </button>
             <button
               type="button"
               onClick={() => setRangeOffset(0)}
-              title="Reset to current period"
-              aria-label="Reset to current period"
+              title={t('insights.resetPeriod')}
+              aria-label={t('insights.resetPeriod')}
               className="rounded-lg p-1.5 text-indigo-600 transition hover:bg-white cursor-pointer"
             >
               <CircleDot className="h-3.5 w-3.5" />
@@ -590,10 +591,10 @@ export function InsightsPage({
             <button
               type="button"
               onClick={() => setRangeOffset((prev) => prev + 1)}
-              aria-label="Next period"
+              aria-label={t('insights.nextPeriod')}
               className="rounded-lg p-1.5 text-slate-500 transition hover:bg-white hover:text-slate-900 cursor-pointer"
             >
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-3.5 w-3.5 rtl:-scale-x-100" />
             </button>
           </div>
         </div>
@@ -602,13 +603,13 @@ export function InsightsPage({
       {/* Live Overview Card */}
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Goal Completion</p>
+          <p className="text-xs font-medium text-slate-500">{t('insights.kpi.goalCompletion')}</p>
           <p className="mt-1.5 text-2xl font-bold text-emerald-600">
             {overallGoalAvg}%
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Tasks Done</p>
+          <p className="text-xs font-medium text-slate-500">{t('insights.kpi.tasksDone')}</p>
           <p className="mt-1.5 text-2xl font-bold text-slate-900">
             {completedTasksCount}
             <span className="text-sm font-medium text-slate-400">
@@ -617,13 +618,13 @@ export function InsightsPage({
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Metric Goals</p>
+          <p className="text-xs font-medium text-slate-500">{t('insights.kpi.metricGoals')}</p>
           <p className="mt-1.5 text-2xl font-bold text-indigo-600">
             {quantitativeGoals.length}
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-          <p className="text-xs font-medium text-slate-500">Tracked Habits</p>
+          <p className="text-xs font-medium text-slate-500">{t('insights.kpi.trackedHabits')}</p>
           <p className="mt-1.5 text-2xl font-bold text-slate-900">
             {recurringTasks.length}
           </p>
@@ -636,11 +637,11 @@ export function InsightsPage({
           <div className="flex items-center gap-2">
             <Target className="h-4 w-4 text-indigo-600" />
             <h2 className="text-lg font-bold text-slate-900">
-              Quantitative Goals
+              {t('insights.quantGoals.title')}
             </h2>
           </div>
           <span className="text-xs font-medium text-slate-500">
-            {quantitativeGoals.length} tracked
+            {t('insights.quantGoals.tracked', { count: quantitativeGoals.length })}
           </span>
         </div>
 
@@ -652,10 +653,10 @@ export function InsightsPage({
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  No quantitative goals yet
+                  {t('insights.emptyGoals.title')}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Add a numeric target (e.g., 10,000 MAD saved, 30 km run, or 20 books read) to track progress charts over time.
+                  {t('insights.emptyGoals.body')}
                 </p>
               </div>
             </div>
@@ -665,7 +666,7 @@ export function InsightsPage({
               className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
             >
               <Plus className="h-3.5 w-3.5" />
-              <span>Add Metric Goal</span>
+              <span>{t('insights.addMetric')}</span>
             </button>
           </div>
         ) : (
@@ -677,7 +678,7 @@ export function InsightsPage({
                 0,
                 Math.min(100, Math.round((current / target) * 100))
               );
-              const countdown = formatCountdown(goal.targetDate);
+              const countdown = formatCountdown(goal.targetDate, t);
               const area = lifeAreas.find((a) => a.id === goal.lifeAreaId);
               const AreaIcon = area ? LIFE_AREA_ICONS[area.icon] : null;
               const areaColors = area
@@ -750,7 +751,7 @@ export function InsightsPage({
                               className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${areaColors.bg} ${areaColors.text} ${areaColors.border}`}
                             >
                               <AreaIcon className="h-3 w-3" />
-                              <span>{area.name}</span>
+                              <span dir="auto">{getLocalizedLifeAreaName(area.name, t)}</span>
                             </span>
                           )}
                           {countdown && (
@@ -759,7 +760,7 @@ export function InsightsPage({
                             </span>
                           )}
                         </div>
-                        <h3 className="mt-1.5 text-sm font-bold text-slate-900">
+                        <h3 dir="auto" className="mt-1.5 text-sm font-bold text-slate-900">
                           {goal.title}
                         </h3>
                       </div>
@@ -769,7 +770,7 @@ export function InsightsPage({
                         onClick={() => handleOpenUpdate(goal)}
                         className="shrink-0 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 transition hover:bg-indigo-100 cursor-pointer"
                       >
-                        Update
+                        {t('insights.quantGoals.update')}
                       </button>
                     </div>
 
@@ -783,13 +784,14 @@ export function InsightsPage({
                             <button
                               type="button"
                               onClick={() => setLogMode('add')}
-                              className={`rounded-md px-2.5 py-1 transition cursor-pointer ${
+                              className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 transition cursor-pointer ${
                                 logMode === 'add'
                                   ? 'bg-indigo-600 text-white'
                                   : 'text-slate-600'
                               }`}
                             >
-                              + Add
+                              <Plus className="h-3 w-3" />
+                              <span>{t('insights.quantGoals.addMode')}</span>
                             </button>
                             <button
                               type="button"
@@ -800,12 +802,13 @@ export function InsightsPage({
                                   : 'text-slate-600'
                               }`}
                             >
-                              Set total
+                              {t('insights.quantGoals.setMode')}
                             </button>
                           </div>
                           <button
                             type="button"
                             onClick={() => setUpdatingGoalId(null)}
+                            aria-label={t('common.close')}
                             className="rounded p-0.5 text-slate-400 hover:text-slate-600 cursor-pointer"
                           >
                             <X className="h-3.5 w-3.5" />
@@ -820,8 +823,12 @@ export function InsightsPage({
                             onChange={(e) => setLogValueInput(e.target.value)}
                             placeholder={
                               logMode === 'add'
-                                ? `Add ${goal.unit || 'units'}`
-                                : `New total (${goal.unit || 'units'})`
+                                ? t('insights.quantGoals.addPlaceholder', {
+                                    unit: goal.unit || t('insights.quantGoals.units'),
+                                  })
+                                : t('insights.quantGoals.setPlaceholder', {
+                                    unit: goal.unit || t('insights.quantGoals.units'),
+                                  })
                             }
                             autoFocus
                             required
@@ -831,7 +838,7 @@ export function InsightsPage({
                             type="text"
                             value={logNoteInput}
                             onChange={(e) => setLogNoteInput(e.target.value)}
-                            placeholder="Note (optional)"
+                            placeholder={t('insights.quantGoals.notePlaceholder')}
                             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600"
                           />
                         </div>
@@ -841,7 +848,7 @@ export function InsightsPage({
                             type="submit"
                             className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
                           >
-                            Save Log
+                            {t('insights.quantGoals.saveLog')}
                           </button>
                         </div>
                       </form>
@@ -888,7 +895,11 @@ export function InsightsPage({
                   </div>
 
                   <div className="border-t border-slate-100 pt-2">
-                    <TrendAreaChart values={chartValues} goalId={goal.id} />
+                    <TrendAreaChart
+                      values={chartValues}
+                      goalId={goal.id}
+                      ariaLabel={t('insights.chartAria')}
+                    />
                   </div>
                 </div>
               );
@@ -903,11 +914,11 @@ export function InsightsPage({
           <div className="flex items-center gap-2">
             <BarChart3 className="h-4 w-4 text-indigo-600" />
             <h2 className="text-lg font-bold text-slate-900">
-              Habit Consistency
+              {t('insights.habits.title')}
             </h2>
           </div>
           <span className="text-xs font-medium text-slate-500">
-            {recurringTasks.length} recurring
+            {t('insights.habits.recurring', { count: recurringTasks.length })}
           </span>
         </div>
 
@@ -919,10 +930,10 @@ export function InsightsPage({
               </div>
               <div>
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  No recurring habits tracked yet
+                  {t('insights.emptyHabits.title')}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  Tasks created with a Repeat schedule (Daily, Weekdays, Weekly, Monthly) will appear here with adherence scores.
+                  {t('insights.emptyHabits.body')}
                 </p>
               </div>
             </div>
@@ -933,14 +944,17 @@ export function InsightsPage({
                 className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-indigo-700 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                <span>Add Habit Task</span>
+                <span>{t('insights.addHabit')}</span>
               </button>
             )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {recurringTasks.map((habit) => {
-              const recurrence = habit.recurrence ?? 'daily';
+              const recurrence: Exclude<TaskRecurrence, 'none'> =
+                habit.recurrence && habit.recurrence !== 'none'
+                  ? habit.recurrence
+                  : 'daily';
               const scheduledTotal = getScheduledCountForHabit(
                 recurrence,
                 granularity
@@ -956,7 +970,7 @@ export function InsightsPage({
 
               const barData = windowRange.buckets.slice(0, 12).map((bucket, idx) => {
                 const isTodayBucket =
-                  bucket.label === 'Tue' ||
+                  bucket.start.getDay() === 2 ||
                   (habit.completed && idx % 2 === 0);
                 const heightPct = habit.completed
                   ? isTodayBucket
@@ -978,23 +992,23 @@ export function InsightsPage({
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold capitalize text-indigo-700">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700">
                           <Repeat className="h-3 w-3" />
-                          <span>{recurrence}</span>
+                          <span>{t(`recurrence.${recurrence}`)}</span>
                         </span>
                         {habit.completed && (
                           <span className="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
                             <CheckCircle2 className="h-3 w-3" />
-                            <span>Done Today</span>
+                            <span>{t('insights.habits.doneToday')}</span>
                           </span>
                         )}
                       </div>
-                      <h3 className="mt-1.5 truncate text-sm font-bold text-slate-900">
+                      <h3 dir="auto" className="mt-1.5 truncate text-sm font-bold text-slate-900">
                         {habit.title}
                       </h3>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="text-end shrink-0">
                       <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700">
                         {adherencePct}%
                       </span>
@@ -1045,12 +1059,12 @@ export function InsightsPage({
           >
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">
-                Add Metric Goal
+                {t('insights.addMetric')}
               </h2>
               <button
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
-                aria-label="Close modal"
+                aria-label={t('common.close')}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -1060,13 +1074,13 @@ export function InsightsPage({
             <form onSubmit={handleCreateMetricGoal} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Goal title
+                  {t('insights.modal.goalTitle')}
                 </label>
                 <input
                   type="text"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  placeholder="e.g., Build emergency savings fund"
+                  placeholder={t('insights.modal.goalTitlePlaceholder')}
                   autoFocus
                   required
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-600"
@@ -1076,33 +1090,33 @@ export function InsightsPage({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Horizon
+                    {t('insights.modal.horizon')}
                   </label>
                   <select
                     value={newLevel}
                     onChange={(e) => setNewLevel(e.target.value as GoalLevel)}
                     className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-600"
                   >
-                    <option value="weekly">Weekly</option>
-                    <option value="monthly">Monthly</option>
-                    <option value="annual">Annual</option>
-                    <option value="vision">Vision</option>
+                    <option value="weekly">{t('goalLevel.weekly')}</option>
+                    <option value="monthly">{t('goalLevel.monthly')}</option>
+                    <option value="annual">{t('goalLevel.annual')}</option>
+                    <option value="vision">{t('goalLevel.vision')}</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Life Area
+                    {t('insights.modal.lifeArea')}
                   </label>
                   <select
                     value={newAreaId}
                     onChange={(e) => setNewAreaId(e.target.value)}
                     className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-indigo-600"
                   >
-                    <option value="">None</option>
+                    <option value="">{t('insights.modal.none')}</option>
                     {lifeAreas.map((area) => (
-                      <option key={area.id} value={area.id}>
-                        {area.name}
+                      <option key={area.id} value={area.id} dir="auto">
+                        {getLocalizedLifeAreaName(area.name, t)}
                       </option>
                     ))}
                   </select>
@@ -1112,7 +1126,7 @@ export function InsightsPage({
               <div className="grid grid-cols-3 gap-2.5">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Current
+                    {t('insights.modal.current')}
                   </label>
                   <input
                     type="number"
@@ -1125,7 +1139,7 @@ export function InsightsPage({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Target
+                    {t('insights.modal.target')}
                   </label>
                   <input
                     type="number"
@@ -1140,13 +1154,13 @@ export function InsightsPage({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Unit
+                    {t('insights.modal.unit')}
                   </label>
                   <input
                     type="text"
                     value={newUnit}
                     onChange={(e) => setNewUnit(e.target.value)}
-                    placeholder="MAD, km"
+                    placeholder={t('insights.modal.unitPlaceholder')}
                     className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-600"
                   />
                 </div>
@@ -1154,7 +1168,7 @@ export function InsightsPage({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Target Date (optional)
+                  {t('insights.modal.targetDate')}
                 </label>
                 <input
                   type="date"
@@ -1170,14 +1184,14 @@ export function InsightsPage({
                   onClick={() => setIsAddModalOpen(false)}
                   className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={!newTitle.trim() || !newTarget}
                   className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
                 >
-                  Create Metric Goal
+                  {t('insights.modal.createBtn')}
                 </button>
               </div>
             </form>

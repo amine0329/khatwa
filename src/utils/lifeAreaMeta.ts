@@ -13,6 +13,7 @@ import {
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
+import type { BaseKey } from '../i18n/translations';
 import type {
   LifeArea,
   LifeAreaColor,
@@ -119,4 +120,28 @@ export function createDefaultLifeAreas(): LifeArea[] {
     color: item.color,
     createdAt: now,
   }));
+}
+
+const DEFAULT_LIFE_AREA_NAME_KEYS: Record<string, BaseKey> = {
+  'Work & Career': 'lifeAreas.default.workCareer',
+  'Sport & Health': 'lifeAreas.default.sportHealth',
+  'Money & Finance': 'lifeAreas.default.moneyFinance',
+  'Personal Development': 'lifeAreas.default.personalDev',
+  'Fun & Relaxation': 'lifeAreas.default.funRelax',
+  'Education & Learning': 'lifeAreas.default.educationLearning',
+  'Family & Friends': 'lifeAreas.default.familyFriends',
+  'Love & Relationships': 'lifeAreas.default.loveRelationships',
+  Spirituality: 'lifeAreas.default.spirituality',
+};
+
+/**
+ * Display-time localization for the 9 default Life Areas.
+ * Leaves custom user-created names untouched.
+ */
+export function getLocalizedLifeAreaName(
+  name: string,
+  t: (key: BaseKey) => string
+): string {
+  const key = DEFAULT_LIFE_AREA_NAME_KEYS[name];
+  return key ? t(key) : name;
 }

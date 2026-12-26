@@ -77,9 +77,20 @@ export function TodayPage({
   onStartFocus,
   focusTaskId = null,
 }: TodayPageProps) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [filters, setFilters] = useState<TaskFilterState>(INITIAL_TASK_FILTERS);
+  const dateLocale =
+    lang === 'ar'
+      ? 'ar-u-ca-gregory-nu-latn'
+      : lang === 'fr'
+        ? 'fr-FR'
+        : 'en-US';
+  const formattedTodayDate = new Intl.DateTimeFormat(dateLocale, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date());
   const activeHorizons = goals.filter((g) => g.status === 'active').slice(0, 4);
   const todayTasks = tasks.filter((t) => t.dayKey === 'tue');
   const incompleteTodayTasks = todayTasks.filter((t) => !t.completed);
@@ -111,7 +122,7 @@ export function TodayPage({
             <span>{t('streak.label', { count: streak.currentStreak })}</span>
           </span>
           <span className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-            TUE, DEC 8
+            {formattedTodayDate}
           </span>
         </div>
       </header>
@@ -151,6 +162,7 @@ export function TodayPage({
                   }`}
                 >
                   <p
+                    dir="auto"
                     className={`text-xs font-medium ${
                       isCurrentWeek ? 'text-indigo-600 font-semibold' : 'text-slate-500'
                     }`}
@@ -312,6 +324,7 @@ export function TodayPage({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p
+                      dir="auto"
                       className={`text-sm font-semibold ${
                         task.completed ? 'line-through text-slate-400' : 'text-slate-900'
                       }`}
@@ -319,7 +332,7 @@ export function TodayPage({
                       {task.title}
                     </p>
                     {task.description && (
-                      <p className="mt-0.5 text-xs text-slate-500 line-clamp-2">
+                      <p dir="auto" className="mt-0.5 text-xs text-slate-500 line-clamp-2">
                         {task.description}
                       </p>
                     )}
@@ -332,7 +345,7 @@ export function TodayPage({
                       {linkedProject && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-indigo-200/80 bg-indigo-50/70 px-2 py-0.5 text-[11px] font-medium text-indigo-700">
                           <FolderKanban className="h-3 w-3" />
-                          <span>{linkedProject.title}</span>
+                          <span dir="auto">{linkedProject.title}</span>
                         </span>
                       )}
 
@@ -357,14 +370,20 @@ export function TodayPage({
                           <span
                             className={`h-1.5 w-1.5 rounded-full ${priorityMeta.dotClass}`}
                           />
-                          <span>{priorityMeta.label}</span>
+                          <span>
+                            {task.priority === 'high' ||
+                            task.priority === 'medium' ||
+                            task.priority === 'low'
+                              ? t(`filters.priority.${task.priority}`)
+                              : priorityMeta.label}
+                          </span>
                         </span>
                       )}
 
                       {task.deadline && (
                         <span className="inline-flex items-center gap-1 rounded-md border border-rose-200/80 bg-rose-50/70 px-2 py-0.5 text-[11px] font-medium text-rose-700">
                           <Flag className="h-3 w-3" />
-                          <span>Due {formatShortIsoDate(task.deadline)}</span>
+                          <span>{t('today.dueDate', { date: formatShortIsoDate(task.deadline) })}</span>
                         </span>
                       )}
 
@@ -385,9 +404,9 @@ export function TodayPage({
                       )}
 
                       {task.recurrence && task.recurrence !== 'none' && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium capitalize text-slate-500">
+                        <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-500">
                           <Repeat className="h-3 w-3" />
-                          <span>{task.recurrence}</span>
+                          <span>{t(`recurrence.${task.recurrence}`)}</span>
                         </span>
                       )}
                     </div>
@@ -461,6 +480,7 @@ export function TodayPage({
 
       <button
         onClick={onOpenQuickAdd}
+        aria-label={t('nav.quickAdd')}
         className="fixed bottom-20 end-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg transition hover:bg-indigo-700 md:hidden"
       >
         <Plus className="h-6 w-6" />

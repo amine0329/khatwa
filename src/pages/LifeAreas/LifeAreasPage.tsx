@@ -16,6 +16,7 @@ import { TaskComposer } from '../../components/TaskComposer';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { useI18n } from '../../i18n/useI18n';
 import {
+  getLocalizedLifeAreaName,
   LIFE_AREA_COLOR_CLASSES,
   LIFE_AREA_ICONS,
 } from '../../utils/lifeAreaMeta';
@@ -291,14 +292,15 @@ export function LifeAreasPage({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-sm font-bold text-slate-900">
-                        {area.name}
+                      <h2 dir="auto" className="text-sm font-bold text-slate-900">
+                        {getLocalizedLifeAreaName(area.name, t)}
                       </h2>
                     </div>
 
                     {linkedVision ? (
                       <p className="mt-0.5 truncate text-xs text-slate-500">
-                        Vision: {linkedVision.title}
+                        {t('lifeAreas.visionPrefix')}{' '}
+                        <span dir="auto">{linkedVision.title}</span>
                       </p>
                     ) : (
                       <div className="mt-1">
@@ -311,7 +313,7 @@ export function LifeAreasPage({
                               type="text"
                               value={visionTitle}
                               onChange={(e) => setVisionTitle(e.target.value)}
-                              placeholder="Enter 5–10 year vision..."
+                              placeholder={t('lifeAreas.visionPlaceholder')}
                               autoFocus
                               className="w-56 rounded-lg border border-slate-300 px-2.5 py-1 text-xs outline-none focus:border-indigo-600"
                             />
@@ -319,7 +321,7 @@ export function LifeAreasPage({
                               type="submit"
                               className="rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
                             >
-                              Save
+                              {t('common.save')}
                             </button>
                             <button
                               type="button"
@@ -329,7 +331,7 @@ export function LifeAreasPage({
                               }}
                               className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 cursor-pointer"
                             >
-                              Cancel
+                              {t('common.cancel')}
                             </button>
                           </form>
                         ) : (
@@ -339,10 +341,10 @@ export function LifeAreasPage({
                               setVisionFormAreaId(area.id);
                               setVisionTitle('');
                             }}
-                            className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
                           >
                             <Plus className="h-3 w-3" />
-                            <span>Add Vision</span>
+                            <span>{t('lifeAreas.addVision')}</span>
                           </button>
                         )}
                       </div>
@@ -353,14 +355,13 @@ export function LifeAreasPage({
                 <div className="flex items-center gap-2 sm:gap-3">
                   <div className="hidden sm:flex items-center gap-2 text-[11px] font-semibold">
                     <span className="rounded-full bg-slate-100 px-2.5 py-1 text-slate-600">
-                      {areaGoals.length} {areaGoals.length === 1 ? 'Goal' : 'Goals'}
+                      {t('lifeAreas.goalsCount', { count: areaGoals.length })}
                     </span>
                     <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-indigo-700">
-                      {activeProjectsCount}{' '}
-                      {activeProjectsCount === 1 ? 'Project' : 'Projects'}
+                      {t('lifeAreas.projectsCount', { count: activeProjectsCount })}
                     </span>
                     <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-emerald-700">
-                      {areaTasks.length} {areaTasks.length === 1 ? 'Task' : 'Tasks'}
+                      {t('lifeAreas.tasksCount', { count: areaTasks.length })}
                     </span>
                   </div>
 
@@ -371,13 +372,13 @@ export function LifeAreasPage({
                         prev === area.id ? null : area.id
                       )
                     }
-                    aria-label={isExpanded ? 'Collapse life area' : 'Expand life area'}
+                    aria-label={isExpanded ? t('lifeAreas.collapseArea') : t('lifeAreas.expandArea')}
                     className="inline-flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
                   >
                     {isExpanded ? (
                       <ChevronDown className="h-4 w-4" />
                     ) : (
-                      <ChevronRight className="h-4 w-4" />
+                      <ChevronRight className="h-4 w-4 rtl:-scale-x-100" />
                     )}
                   </button>
                 </div>
@@ -390,7 +391,7 @@ export function LifeAreasPage({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                         <Target className="h-3.5 w-3.5 text-indigo-600" />
-                        <span>Vision &amp; Goals</span>
+                        <span>{t('lifeAreas.visionAndGoals')}</span>
                       </div>
                       <button
                         type="button"
@@ -399,10 +400,10 @@ export function LifeAreasPage({
                             prev === area.id ? null : area.id
                           )
                         }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
-                        <span>Add Goal</span>
+                        <span>{t('lifeAreas.addGoal')}</span>
                       </button>
                     </div>
 
@@ -415,7 +416,7 @@ export function LifeAreasPage({
                           type="text"
                           value={goalTitle}
                           onChange={(e) => setGoalTitle(e.target.value)}
-                          placeholder="Goal title..."
+                          placeholder={t('lifeAreas.goalTitlePlaceholder')}
                           required
                           className="flex-1 min-w-44 rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-indigo-600"
                         />
@@ -428,22 +429,24 @@ export function LifeAreasPage({
                           }
                           className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600"
                         >
-                          <option value="annual">Annual</option>
-                          <option value="monthly">Monthly</option>
-                          <option value="weekly">Weekly</option>
+                          <option value="annual">{t('goalLevel.annual')}</option>
+                          <option value="monthly">{t('goalLevel.monthly')}</option>
+                          <option value="weekly">{t('goalLevel.weekly')}</option>
                         </select>
                         <button
                           type="submit"
                           className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
                         >
-                          Save
+                          {t('common.save')}
                         </button>
                       </form>
                     )}
 
                     {areaGoals.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-slate-200 bg-white/80 px-3.5 py-2.5 text-xs text-slate-500">
-                        No goals linked to {area.name} yet. Add a Vision or Goal above.
+                        {t('lifeAreas.noGoalsLinked', {
+                          name: getLocalizedLifeAreaName(area.name, t),
+                        })}
                       </p>
                     ) : (
                       <div className="grid gap-2 sm:grid-cols-2">
@@ -454,13 +457,13 @@ export function LifeAreasPage({
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-bold uppercase text-indigo-600">
-                                {goal.level}
+                                {t(`goalLevel.${goal.level}`)}
                               </span>
                               <span className="text-xs font-bold text-emerald-600">
                                 {goal.progress}%
                               </span>
                             </div>
-                            <p className="mt-1.5 text-xs font-semibold text-slate-900">
+                            <p dir="auto" className="mt-1.5 text-xs font-semibold text-slate-900">
                               {goal.title}
                             </p>
                             <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
@@ -480,7 +483,7 @@ export function LifeAreasPage({
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500">
                         <FolderKanban className="h-3.5 w-3.5 text-indigo-600" />
-                        <span>Projects</span>
+                        <span>{t('lifeAreas.projectsHeading')}</span>
                       </div>
                       <button
                         type="button"
@@ -489,10 +492,10 @@ export function LifeAreasPage({
                             prev === area.id ? null : area.id
                           )
                         }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
-                        <span>New Project</span>
+                        <span>{t('lifeAreas.newProject')}</span>
                       </button>
                     </div>
 
@@ -506,7 +509,7 @@ export function LifeAreasPage({
                             type="text"
                             value={projectTitle}
                             onChange={(e) => setProjectTitle(e.target.value)}
-                            placeholder="Project title..."
+                            placeholder={t('lifeAreas.projectTitlePlaceholder')}
                             required
                             className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-indigo-600"
                           />
@@ -516,7 +519,7 @@ export function LifeAreasPage({
                             className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-indigo-600"
                           >
                             {(areaGoals.length > 0 ? areaGoals : goals).map((g) => (
-                              <option key={g.id} value={g.id}>
+                              <option key={g.id} value={g.id} dir="auto">
                                 {g.shortLabel} — {g.title}
                               </option>
                             ))}
@@ -526,7 +529,7 @@ export function LifeAreasPage({
                           type="text"
                           value={projectDesc}
                           onChange={(e) => setProjectDesc(e.target.value)}
-                          placeholder="Short description (optional)"
+                          placeholder={t('lifeAreas.projectDescPlaceholder')}
                           className="w-full rounded-lg border border-slate-300 px-3 py-1.5 text-xs outline-none focus:border-indigo-600"
                         />
                         <div className="flex justify-end gap-2">
@@ -535,13 +538,13 @@ export function LifeAreasPage({
                             onClick={() => setProjectFormAreaId(null)}
                             className="rounded-lg px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 cursor-pointer"
                           >
-                            Cancel
+                            {t('common.cancel')}
                           </button>
                           <button
                             type="submit"
                             className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer"
                           >
-                            Create Project
+                            {t('lifeAreas.createProject')}
                           </button>
                         </div>
                       </form>
@@ -549,7 +552,7 @@ export function LifeAreasPage({
 
                     {areaProjects.length === 0 ? (
                       <p className="rounded-xl border border-dashed border-slate-200 bg-white/80 px-3.5 py-2.5 text-xs text-slate-500">
-                        No projects yet. Group multi-step deliverables under a Project.
+                        {t('lifeAreas.noProjects')}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -582,7 +585,7 @@ export function LifeAreasPage({
                                 <button
                                   type="button"
                                   onClick={() => onToggleProjectStatus(project.id)}
-                                  className="flex flex-1 items-start gap-2.5 text-left cursor-pointer"
+                                  className="flex flex-1 items-start gap-2.5 text-start cursor-pointer"
                                 >
                                   {project.status === 'completed' ? (
                                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
@@ -591,6 +594,7 @@ export function LifeAreasPage({
                                   )}
                                   <div className="min-w-0">
                                     <p
+                                      dir="auto"
                                       className={`text-xs font-bold ${
                                         project.status === 'completed'
                                           ? 'line-through text-slate-400'
@@ -600,7 +604,7 @@ export function LifeAreasPage({
                                       {project.title}
                                     </p>
                                     {project.description && (
-                                      <p className="mt-0.5 text-[11px] text-slate-500">
+                                      <p dir="auto" className="mt-0.5 text-[11px] text-slate-500">
                                         {project.description}
                                       </p>
                                     )}
@@ -609,7 +613,7 @@ export function LifeAreasPage({
 
                                 <div className="flex items-center gap-2">
                                   {linkedGoal && (
-                                    <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
+                                    <span dir="auto" className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600">
                                       {linkedGoal.shortLabel}
                                     </span>
                                   )}
@@ -619,7 +623,7 @@ export function LifeAreasPage({
                                   <button
                                     type="button"
                                     onClick={() => onDeleteProject(project.id)}
-                                    aria-label={`Delete project ${project.title}`}
+                                    aria-label={t('lifeAreas.deleteProjectAria', { title: project.title })}
                                     className="rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-600 cursor-pointer"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
@@ -635,7 +639,10 @@ export function LifeAreasPage({
                                   />
                                 </div>
                                 <span className="text-[11px] text-slate-400">
-                                  {completedProjectTasks}/{projectTasks.length} tasks
+                                  {t('lifeAreas.projectTasksRatio', {
+                                    done: completedProjectTasks,
+                                    total: projectTasks.length,
+                                  })}
                                 </span>
                               </div>
                             </div>
@@ -649,7 +656,7 @@ export function LifeAreasPage({
                   <div className="space-y-2.5">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                        Tasks ({areaTasks.length})
+                        {t('lifeAreas.tasksHeading', { count: areaTasks.length })}
                       </span>
                       <button
                         type="button"
@@ -658,10 +665,10 @@ export function LifeAreasPage({
                             prev === area.id ? null : area.id
                           )
                         }
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
                       >
                         <Plus className="h-3 w-3" />
-                        <span>Add Task</span>
+                        <span>{t('lifeAreas.addTask')}</span>
                       </button>
                     </div>
 
@@ -687,7 +694,7 @@ export function LifeAreasPage({
                             key={task.id}
                             type="button"
                             onClick={() => onToggleTask(task.id)}
-                            className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-left text-xs transition hover:border-slate-300 cursor-pointer"
+                            className="flex w-full items-center gap-2.5 rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-start text-xs transition hover:border-slate-300 cursor-pointer"
                           >
                             <span
                               className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
@@ -699,6 +706,7 @@ export function LifeAreasPage({
                               {task.completed && <Check className="h-3 w-3 stroke-[3]" />}
                             </span>
                             <span
+                              dir="auto"
                               className={`flex-1 truncate font-medium ${
                                 task.completed
                                   ? 'line-through text-slate-400'
@@ -732,11 +740,11 @@ export function LifeAreasPage({
             className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-slate-900">New Life Area</h2>
+              <h2 className="text-lg font-bold text-slate-900">{t('lifeAreas.new')}</h2>
               <button
                 type="button"
                 onClick={() => setIsNewAreaOpen(false)}
-                aria-label="Close modal"
+                aria-label={t('common.close')}
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
               >
                 <X className="h-5 w-5" />
@@ -746,13 +754,13 @@ export function LifeAreasPage({
             <form onSubmit={handleCreateArea} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Area name
+                  {t('lifeAreas.modal.areaName')}
                 </label>
                 <input
                   type="text"
                   value={newAreaName}
                   onChange={(e) => setNewAreaName(e.target.value)}
-                  placeholder="e.g., Creative Writing"
+                  placeholder={t('lifeAreas.modal.areaNamePlaceholder')}
                   autoFocus
                   required
                   className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-indigo-600"
@@ -761,7 +769,7 @@ export function LifeAreasPage({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Icon
+                  {t('lifeAreas.modal.icon')}
                 </label>
                 <div className="mt-1.5 grid grid-cols-6 gap-2">
                   {ICON_NAMES.map((iconKey) => {
@@ -772,7 +780,7 @@ export function LifeAreasPage({
                         key={iconKey}
                         type="button"
                         onClick={() => setNewAreaIcon(iconKey)}
-                        aria-label={`Select icon ${iconKey}`}
+                        aria-label={t('lifeAreas.modal.selectIcon', { icon: iconKey })}
                         className={`flex h-10 items-center justify-center rounded-xl border transition cursor-pointer ${
                           selected
                             ? 'border-indigo-600 bg-indigo-50 text-indigo-600'
@@ -788,7 +796,7 @@ export function LifeAreasPage({
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700">
-                  Color
+                  {t('lifeAreas.modal.color')}
                 </label>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   {COLOR_NAMES.map((colorKey) => {
@@ -799,7 +807,7 @@ export function LifeAreasPage({
                         key={colorKey}
                         type="button"
                         onClick={() => setNewAreaColor(colorKey)}
-                        aria-label={`Select color ${colorKey}`}
+                        aria-label={t('lifeAreas.modal.selectColor', { color: colorKey })}
                         className={`flex h-8 w-8 items-center justify-center rounded-full border-2 transition cursor-pointer ${
                           colorMeta.swatch
                         } ${
@@ -821,14 +829,14 @@ export function LifeAreasPage({
                   onClick={() => setIsNewAreaOpen(false)}
                   className="rounded-xl px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 cursor-pointer"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={!newAreaName.trim()}
                   className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
                 >
-                  Create Life Area
+                  {t('lifeAreas.modal.createBtn')}
                 </button>
               </div>
             </form>
