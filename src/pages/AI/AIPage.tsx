@@ -230,20 +230,17 @@ export function AIPage({
 
   return (
     <div
-      className={`relative flex-1 flex flex-col ${
+      className={`relative w-full min-h-full flex-1 flex flex-col bg-transparent border-0 rounded-none shadow-none ${
         lang === 'ar' ? 'font-arabic' : ''
       }`}
     >
-      {/* Atmospheric Ambient Stage (pointer-events-none, behind page content) */}
+      {/* Subtle Edge-less Radial Glow (pointer-events-none, fades to transparent before edges) */}
       <div className="ambient-stage" aria-hidden="true">
-        <div className="bloom-emerald" />
-        <div className="bloom-violet" />
-        <div className="bloom-indigo-right" />
-        <div className="noise-overlay" />
+        <div className="ambient-glow" />
       </div>
 
       {/* Pure Conversation-First Workspace */}
-      <div className="relative z-10 w-full max-w-[820px] mx-auto flex-1 flex flex-col justify-between min-h-[calc(100vh-5rem)]">
+      <div className="relative z-10 w-full max-w-[820px] mx-auto px-4 sm:px-8 flex-1 flex flex-col justify-between min-h-[calc(100vh-7rem)] bg-transparent border-0 rounded-none shadow-none">
         {/* Centered Ambient Hero Header */}
         <header className="relative text-center pt-2 sm:pt-4 pb-6 sm:pb-8">
           <div className="hero-halo" aria-hidden="true" />
@@ -265,7 +262,7 @@ export function AIPage({
             <h1 className="font-display text-[34px] sm:text-[42px] font-bold tracking-tight leading-none bg-gradient-to-b from-slate-900 via-slate-800 to-indigo-700 dark:from-white dark:via-white dark:to-violet-200/80 bg-clip-text text-transparent mb-2.5">
               {t('ai.title')}
             </h1>
-            <p className="text-[15px] text-slate-600 dark:text-slate-400 max-w-md">
+            <p className="text-[15px] text-slate-600 dark:text-[#b4bcd4] max-w-md">
               {t('ai.subtitle')}
             </p>
           </div>
@@ -304,7 +301,7 @@ export function AIPage({
 
             return (
               <div key={msg.id} className="flex flex-col items-end fade-in-up">
-                <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-indigo-600/80 dark:text-indigo-200/75 mb-1.5 me-2">
+                <div className="text-[10.5px] font-semibold tracking-[0.14em] uppercase text-indigo-700/85 dark:text-[#c7d2fe]/90 mb-1.5 me-2">
                   {t('ai.senderUser')}
                 </div>
                 <div className="my-goal-bubble max-w-[86%] sm:max-w-[74%] rounded-[22px] rounded-se-md px-5 py-3.5 text-[15px] leading-relaxed text-slate-900 dark:text-white font-medium">
@@ -455,9 +452,9 @@ export function AIPage({
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               placeholder={t('ai.inputPlaceholder')}
-              className="flex-1 bg-transparent border-0 outline-none text-[14px] text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-400/80 min-w-0 py-1.5 [unicode-bidi:plaintext]"
+              className="flex-1 bg-transparent border-0 outline-none text-[14px] text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-[#9ca5c2] min-w-0 py-1.5 [unicode-bidi:plaintext]"
             />
-            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-900/[0.05] dark:bg-white/[0.05] border border-slate-900/[0.08] dark:border-white/[0.09] text-[10.5px] font-medium text-slate-500 dark:text-slate-400 shrink-0">
+            <span className="hidden sm:inline-flex items-center px-2 py-0.5 rounded-md bg-slate-900/[0.05] dark:bg-white/[0.07] border border-slate-900/[0.1] dark:border-white/[0.14] text-[10.5px] font-medium text-slate-600 dark:text-[#b4bcd4] shrink-0">
               {t('ai.enterHint')}
             </span>
             <button
@@ -469,7 +466,7 @@ export function AIPage({
               <Send className="w-4 h-4 rtl:-scale-x-100" />
             </button>
           </form>
-          <p className="text-center text-[11.5px] text-slate-500 dark:text-slate-400/80 mt-2.5">
+          <p className="text-center text-[11.5px] text-slate-600 dark:text-[#9ea7c2] mt-2.5">
             {t('ai.composerCaption')}
           </p>
         </div>

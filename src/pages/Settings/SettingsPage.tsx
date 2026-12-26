@@ -7,8 +7,8 @@ import {
   Compass,
   CornerUpRight,
   Download,
-  FileJson,
   FileSpreadsheet,
+  FileText,
   Languages,
   Lock,
   Moon,
@@ -22,6 +22,7 @@ import { useKhatwaSettings, type WeekStart, type WeeklyReviewDay } from '../../h
 import { useTheme, type Theme } from '../../hooks/useTheme';
 import { LANGUAGES } from '../../i18n/translations';
 import { useI18n } from '../../i18n/useI18n';
+import { getLocalizedLifeAreaName } from '../../utils/lifeAreaMeta';
 import type { Goal, LifeArea, Task } from '../../types/khatwa';
 
 export interface KhatwaBackupPayload {
@@ -78,12 +79,13 @@ export function SettingsPage({
   onImportBackup,
   onResetGuestData,
 }: SettingsPageProps) {
-  const { lang, setLang, t } = useI18n();
+  const { lang, setLang, t, dir } = useI18n();
   const { theme, setTheme } = useTheme();
   const { settings, setSettings } = useKhatwaSettings();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [pendingBackup, setPendingBackup] = useState<KhatwaBackupPayload | null>(null);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
@@ -169,9 +171,370 @@ export function SettingsPage({
     );
     triggerDownload(
       `khatwa-tasks-${todayStamp}.csv`,
-      [headers.join(','), ...rows].join('\n'),
+      `\uFEFF${[headers.join(','), ...rows].join('\n')}`,
       'text/csv;charset=utf-8'
     );
+  };
+
+  const escapeHtml = (val: unknown): string => {
+    const str = val === undefined || val === null ? '' : String(val);
+    return str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  };
+
+  const handleExportPdf = () => {
+    setPdfError(null);
+    const dateLocale =
+      lang === 'ar'
+        ? 'ar-u-ca-gregory-nu-latn'
+        : lang === 'fr'
+          ? 'fr-FR'
+          : 'en-US';
+    const formattedDate = new Intl.DateTimeFormat(dateLocale, {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    }).format(new Date());
+
+    const activeGoals = goals.filter((g) => g.status === 'active');
+    const avgProgress =
+      activeGoals.length > 0
+        ? Math.round(
+            activeGoals.reduce((sum, g) => sum + g.progress, 0) / activeGoals.length
+          )
+        : 0;
+    const doneTasks = tasks.filter((tk) => tk.completed).length;
+
+    const areasHtml =
+      lifeAreas.length === 0
+        ? `<p class="empty">${escapeHtml(t('account.data.pdf.none'))}</p>`
+        : `<div class="chips">${lifeAreas
+            .map(
+              (area) =>
+                `<span class="chip" dir="auto">${escapeHtml(getLocalizedLifeAreaName(area.name, t))}</span>`
+            )
+            .join('')}</div>`;
+
+    const goalsHtml =
+      goals.length === 0
+        ? `<p class="empty">${escapeHtml(t('account.data.pdf.none'))}</p>`
+        : `<div class="goal-list">${goals
+            .map((goal) => {
+              const levelLabel = t(`goalLevel.${goal.level}`);
+              const pct = Math.max(0, Math.min(100, Math.round(goal.progress)));
+              return `
+                <div class="goal-card">
+                  <div class="goal-top">
+                    <span class="badge">${escapeHtml(levelLabel)}</span>
+                    <span class="goal-pct">${pct}%</span>
+                  </div>
+                  <div class="goal-title" dir="auto">${escapeHtml(goal.title)}</div>
+                  ${goal.timeframe ? `<div class="goal-meta" dir="auto">${escapeHtml(goal.timeframe)}</div>` : ''}
+                  <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                </div>
+              `;
+            })
+            .join('')}</div>`;
+
+    const tasksHtml =
+      tasks.length === 0
+        ? `<p class="empty">${escapeHtml(t('account.data.pdf.none'))}</p>`
+        : `<table>
+            <thead>
+              <tr>
+                <th>${escapeHtml(t('account.data.pdf.colStatus'))}</th>
+                <th>${escapeHtml(t('account.data.pdf.colTask'))}</th>
+                <th>${escapeHtml(t('account.data.pdf.colTag'))}</th>
+                <th>${escapeHtml(t('account.data.pdf.colPriority'))}</th>
+                <th>${escapeHtml(t('account.data.pdf.colDate'))}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${tasks
+                .map((task) => {
+                  const statusLabel = task.completed
+                    ? t('account.data.pdf.statusDone')
+                    : t('account.data.pdf.statusPending');
+                  const statusClass = task.completed ? 'status-done' : 'status-pending';
+                  const priorityLabel =
+                    task.priority === 'high' ||
+                    task.priority === 'medium' ||
+                    task.priority === 'low'
+                      ? t(`filters.priority.${task.priority}`)
+                      : '—';
+                  const datePart = [task.deadline || task.scheduledDate, task.scheduledTime]
+                    .filter(Boolean)
+                    .join(' • ');
+                  return `
+                    <tr>
+                      <td><span class="${statusClass}">${escapeHtml(statusLabel)}</span></td>
+                      <td class="task-title ${task.completed ? 'done-text' : ''}" dir="auto">${escapeHtml(task.title)}</td>
+                      <td dir="auto">${escapeHtml(task.tag || '—')}</td>
+                      <td>${escapeHtml(priorityLabel)}</td>
+                      <td dir="ltr" class="nowrap">${escapeHtml(datePart || '—')}</td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>`;
+
+    const fontStack =
+      lang === 'ar'
+        ? "'Cairo', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif"
+        : "'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+
+    const reportHtml = `<!doctype html>
+<html lang="${lang}" dir="${dir}">
+<head>
+  <meta charset="UTF-8" />
+  <title>Khatwa — ${escapeHtml(t('account.data.pdf.reportTitle'))}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    @page { size: A4; margin: 16mm; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: ${fontStack};
+      font-size: 12px;
+      line-height: 1.5;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .page { max-width: 820px; margin: 0 auto; padding: 8px 0 24px; }
+    .header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 2px solid #4f46e5;
+      margin-bottom: 20px;
+    }
+    .brand { font-size: 20px; font-weight: 800; color: #4f46e5; letter-spacing: -0.02em; }
+    .report-title { font-size: 18px; font-weight: 700; color: #0f172a; margin: 2px 0 0; }
+    .date { font-size: 11px; color: #64748b; white-space: nowrap; }
+    .kpis {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-bottom: 22px;
+      break-inside: avoid;
+    }
+    .kpi {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #f8fafc;
+    }
+    .kpi-label { font-size: 10px; font-weight: 600; color: #64748b; margin-bottom: 4px; }
+    .kpi-value { font-size: 18px; font-weight: 700; color: #0f172a; }
+    .kpi-value.accent { color: #4f46e5; }
+    .kpi-value.emerald { color: #059669; }
+    section { margin-bottom: 20px; }
+    h2 {
+      font-size: 13px;
+      font-weight: 700;
+      color: #1e293b;
+      margin: 0 0 10px;
+      padding-bottom: 4px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #eef2ff;
+      color: #3730a3;
+      border: 1px solid #c7d2fe;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .goal-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+    .goal-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 10px 12px;
+      background: #ffffff;
+      break-inside: avoid;
+    }
+    .goal-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      color: #4f46e5;
+      background: #eef2ff;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .goal-pct { font-size: 11px; font-weight: 700; color: #059669; }
+    .goal-title { font-size: 12px; font-weight: 700; color: #0f172a; }
+    .goal-meta { font-size: 10px; color: #64748b; margin-top: 2px; }
+    .bar-track {
+      height: 5px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .bar-fill { height: 100%; background: #10b981; border-radius: 999px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    th {
+      text-align: start;
+      background: #f1f5f9;
+      color: #475569;
+      font-weight: 700;
+      padding: 7px 8px;
+      border-bottom: 1px solid #cbd5e1;
+    }
+    td {
+      padding: 7px 8px;
+      border-bottom: 1px solid #e2e8f0;
+      vertical-align: top;
+      color: #1e293b;
+    }
+    tr { break-inside: avoid; }
+    .task-title { font-weight: 600; color: #0f172a; }
+    .done-text { text-decoration: line-through; color: #94a3b8; }
+    .status-done {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #d1fae5;
+      color: #065f46;
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .status-pending {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: #f1f5f9;
+      color: #475569;
+      font-size: 10px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .nowrap { white-space: nowrap; }
+    .empty { color: #64748b; font-style: italic; margin: 0; }
+    .footer {
+      margin-top: 24px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 10px;
+      color: #94a3b8;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div>
+        <div class="brand">Khatwa</div>
+        <h1 class="report-title">${escapeHtml(t('account.data.pdf.reportTitle'))}</h1>
+      </div>
+      <div class="date">${escapeHtml(t('account.data.pdf.generatedOn', { date: formattedDate }))}</div>
+    </header>
+
+    <div class="kpis">
+      <div class="kpi">
+        <div class="kpi-label">${escapeHtml(t('account.data.pdf.summaryAreas'))}</div>
+        <div class="kpi-value">${lifeAreas.length}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">${escapeHtml(t('account.data.pdf.summaryGoals'))}</div>
+        <div class="kpi-value accent">${goals.length}</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">${escapeHtml(t('account.data.pdf.summaryAvgProgress'))}</div>
+        <div class="kpi-value emerald">${avgProgress}%</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label">${escapeHtml(t('account.data.pdf.summaryTasksDone'))}</div>
+        <div class="kpi-value">${doneTasks}/${tasks.length}</div>
+      </div>
+    </div>
+
+    <section>
+      <h2>${escapeHtml(t('account.data.pdf.sectionAreas'))}</h2>
+      ${areasHtml}
+    </section>
+
+    <section>
+      <h2>${escapeHtml(t('account.data.pdf.sectionGoals'))}</h2>
+      ${goalsHtml}
+    </section>
+
+    <section>
+      <h2>${escapeHtml(t('account.data.pdf.sectionTasks'))}</h2>
+      ${tasksHtml}
+    </section>
+
+    <div class="footer">${escapeHtml(t('account.data.pdf.footer'))}</div>
+  </div>
+</body>
+</html>`;
+
+    try {
+      const iframe = document.createElement('iframe');
+      iframe.setAttribute('aria-hidden', 'true');
+      iframe.style.position = 'fixed';
+      iframe.style.right = '0';
+      iframe.style.bottom = '0';
+      iframe.style.width = '0';
+      iframe.style.height = '0';
+      iframe.style.border = '0';
+      document.body.appendChild(iframe);
+
+      const cleanup = () => {
+        if (iframe.parentNode) {
+          iframe.parentNode.removeChild(iframe);
+        }
+      };
+
+      const win = iframe.contentWindow;
+      const doc = win?.document;
+      if (!win || !doc) {
+        cleanup();
+        setPdfError(t('account.data.pdfError'));
+        return;
+      }
+
+      doc.open();
+      doc.write(reportHtml);
+      doc.close();
+
+      let printed = false;
+      const triggerPrint = () => {
+        if (printed) return;
+        printed = true;
+        try {
+          win.focus();
+          win.print();
+        } catch {
+          setPdfError(t('account.data.pdfError'));
+        } finally {
+          window.setTimeout(cleanup, 1500);
+        }
+      };
+
+      win.addEventListener('afterprint', cleanup, { once: true });
+      window.setTimeout(triggerPrint, 350);
+    } catch {
+      setPdfError(t('account.data.pdfError'));
+    }
   };
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -569,9 +932,10 @@ export function SettingsPage({
       <section className="space-y-3">
         <h2 className="text-lg font-bold text-slate-900">{t('account.section.data')}</h2>
 
-        <div className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
+        <div className="space-y-4 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs">
+          {/* Primary user-friendly exports: PDF & Excel */}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold text-slate-900">{t('account.data.title')}</p>
               <p className="mt-0.5 text-xs text-slate-500">{t('account.data.body')}</p>
             </div>
@@ -579,20 +943,50 @@ export function SettingsPage({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleExportJson}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+                onClick={handleExportPdf}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
               >
-                <FileJson className="h-3.5 w-3.5" />
-                <span>{t('account.data.exportJson')}</span>
+                <FileText className="h-3.5 w-3.5" />
+                <span>{t('account.data.downloadPdf')}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleExportCsv}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                <span>{t('account.data.exportCsv')}</span>
+                <span>{t('account.data.exportExcel')}</span>
+              </button>
+            </div>
+          </div>
+
+          {pdfError && (
+            <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{pdfError}</span>
+            </div>
+          )}
+
+          {/* Secondary Backup & Restore row (backward-compatible JSON) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+            <div>
+              <p className="text-xs font-semibold text-slate-700">
+                {t('account.data.backupGroupTitle')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {t('account.data.restoreHint')}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportJson}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-indigo-200 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>{t('account.data.saveBackup')}</span>
               </button>
 
               <input
@@ -605,10 +999,11 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-2xs transition hover:bg-indigo-700 cursor-pointer"
+                title={t('account.data.restoreHint')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:border-slate-300 hover:bg-slate-50 cursor-pointer"
               >
                 <Upload className="h-3.5 w-3.5" />
-                <span>{t('account.data.importJson')}</span>
+                <span>{t('account.data.restoreBackup')}</span>
               </button>
             </div>
           </div>

@@ -55,7 +55,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="hidden md:flex md:h-full md:w-64 shrink-0 md:flex-col md:border-e md:p-5 bg-white/[0.82] border-slate-900/[0.07] dark:bg-[#0E0C18]/90 dark:border-white/[0.06] backdrop-blur-xl">
+      <aside className="relative z-20 hidden md:flex md:h-full md:w-64 shrink-0 md:flex-col md:border-e md:p-5 bg-white/[0.82] border-slate-900/[0.07] dark:bg-[#0E0C18]/90 dark:border-white/[0.06] backdrop-blur-xl">
         <div className="shrink-0 flex items-center gap-3 px-1">
           <KhatwaLogo />
           <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">Khatwa</span>
